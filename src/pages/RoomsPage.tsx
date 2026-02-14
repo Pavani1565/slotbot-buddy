@@ -1,0 +1,61 @@
+import { useState, useEffect } from 'react';
+import { getRooms, addRoom, deleteRoom, uid } from '@/lib/store';
+import { Room } from '@/lib/types';
+import PageHeader from '@/components/PageHeader';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Trash2, Plus } from 'lucide-react';
+
+/**
+ * Shared Rooms Page for both Classrooms and Labs
+ * Filters by room type based on the `roomType` prop
+ */
+const RoomsPage = ({ roomType }: { roomType: 'classroom' | 'lab' }) => {
+  const [rooms, setList] = useState<Room[]>([]);
+  const [name, setName] = useState('');
+  const [capacity, setCapacity] = useState('60');
+
+  const reload = () => setList(getRooms().filter(r => r.type === roomType));
+  useEffect(reload, [roomType]);
+
+  const handleAdd = () => {
+    if (!name.trim()) return;
+    addRoom({ id: uid(), name: name.trim(), capacity: parseInt(capacity) || 30, type: roomType });
+    setName(''); setCapacity(roomType === 'lab' ? '30' : '60');
+    reload();
+  };
+
+  const isLab = roomType === 'lab';
+
+  return (
+    <div className="min-h-screen bg-background p-6">
+      <div className="max-w-3xl mx-auto">
+        <PageHeader title={isLab ? 'Lab Management' : 'Classroom Management'} subtitle={isLab ? 'Configure lab facilities and capacity' : 'Configure classroom details'} />
+
+        <div className="bg-card rounded-xl p-6 card-shadow mb-6">
+          <h3 className="font-display font-semibold text-foreground mb-4">Add {isLab ? 'Lab' : 'Classroom'}</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+            <Input placeholder={isLab ? 'Lab Name' : 'Room Name'} value={name} onChange={e => setName(e.target.value)} />
+            <Input placeholder="Capacity" type="number" value={capacity} onChange={e => setCapacity(e.target.value)} />
+          </div>
+          <Button onClick={handleAdd} className="gap-2"><Plus className="w-4 h-4" /> Add {isLab ? 'Lab' : 'Classroom'}</Button>
+        </div>
+
+        <div className="space-y-3">
+          {rooms.map(r => (
+            <div key={r.id} className="bg-card rounded-xl p-4 card-shadow flex items-center justify-between">
+              <div>
+                <p className="font-semibold text-card-foreground">{r.name}</p>
+                <p className="text-sm text-muted-foreground">Capacity: {r.capacity}</p>
+              </div>
+              <button onClick={() => { deleteRoom(r.id); reload(); }} className="text-destructive hover:text-destructive/80"><Trash2 className="w-4 h-4" /></button>
+            </div>
+          ))}
+          {rooms.length === 0 && <p className="text-muted-foreground text-center py-8">No {isLab ? 'labs' : 'classrooms'} added yet.</p>}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default RoomsPage;
