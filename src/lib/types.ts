@@ -8,6 +8,7 @@ export interface Faculty {
   department: string;
   subjects: string[]; // subject IDs this faculty can teach
   availableDays: string[]; // days the faculty is available
+  availableSlots?: Record<string, string[]>; // day → list of start times available (e.g. { "Monday": ["09:00","10:00"] })
 }
 
 export interface Subject {
