@@ -16,7 +16,9 @@ import { getFaculty, getSubjects, getRooms, getSlots, uid, getTimetable, setTime
  * 3. Check no faculty clash (faculty not already teaching)
  * 4. Check no room clash (room not already in use)
  * 5. For labs, ensure room type = 'lab'
- * 6. Assign and move to next
+ * 6. Theory classes: max 1 per day per subject
+ * 7. Labs: can have multiple slots on the same day
+ * 8. Respect faculty available days AND time slots
  */
 export function generateTimetable(): { entries: TimetableEntry[]; conflicts: string[] } {
   const faculty = getFaculty();
@@ -41,6 +43,9 @@ export function generateTimetable(): { entries: TimetableEntry[]; conflicts: str
     return occupied[slotId];
   };
 
+  // Track which days a theory subject has already been scheduled on
+  const subjectDayUsed: Record<string, Set<string>> = {};
+
   // For each subject, try to schedule required hours
   for (const subject of subjects) {
     // Find faculty who can teach this subject
@@ -63,15 +68,37 @@ export function generateTimetable(): { entries: TimetableEntry[]; conflicts: str
       continue;
     }
 
+    // Initialize day tracking for this subject
+    if (!subjectDayUsed[subject.id]) {
+      subjectDayUsed[subject.id] = new Set();
+    }
+
     // Try to spread across days (only days the faculty is available)
     const facultyDays = chosenFaculty.availableDays && chosenFaculty.availableDays.length > 0 ? chosenFaculty.availableDays : DAYS;
+    
+    // Get faculty available time slots per day
+    const facultySlots = chosenFaculty.availableSlots || {};
+
     for (const day of facultyDays) {
       if (hoursScheduled >= subject.hoursPerWeek) break;
+
+      // For theory subjects: only 1 class per day
+      if (subject.type === 'theory' && subjectDayUsed[subject.id].has(day)) continue;
 
       const daySlots = slots.filter(s => s.day === day);
 
       for (const slot of daySlots) {
         if (hoursScheduled >= subject.hoursPerWeek) break;
+
+        // For theory: skip if already scheduled on this day
+        if (subject.type === 'theory' && subjectDayUsed[subject.id].has(day)) break;
+
+        // Check if faculty is available at this specific time slot
+        const dayAvailableTimes = facultySlots[day];
+        if (dayAvailableTimes && dayAvailableTimes.length > 0) {
+          // Faculty has specific time preferences for this day
+          if (!dayAvailableTimes.includes(slot.startTime)) continue;
+        }
 
         const occ = getOccupied(slot.id);
 
@@ -97,6 +124,9 @@ export function generateTimetable(): { entries: TimetableEntry[]; conflicts: str
         occ.facultyIds.add(chosenFaculty.id);
         occ.roomIds.add(freeRoom.id);
         hoursScheduled++;
+
+        // Mark this day as used for this subject
+        subjectDayUsed[subject.id].add(day);
       }
     }
 
