@@ -63,8 +63,9 @@ export function generateTimetable(): { entries: TimetableEntry[]; conflicts: str
       continue;
     }
 
-    // Try to spread across days
-    for (const day of DAYS) {
+    // Try to spread across days (only days the faculty is available)
+    const facultyDays = chosenFaculty.availableDays && chosenFaculty.availableDays.length > 0 ? chosenFaculty.availableDays : DAYS;
+    for (const day of facultyDays) {
       if (hoursScheduled >= subject.hoursPerWeek) break;
 
       const daySlots = slots.filter(s => s.day === day);

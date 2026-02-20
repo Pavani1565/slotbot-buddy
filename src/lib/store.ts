@@ -83,9 +83,9 @@ export function initializeDefaults() {
 
   // Add sample data for quick demo
   const sampleFaculty: Faculty[] = [
-    { id: uid(), name: 'Dr. Sharma', department: 'CSE', subjects: [] },
-    { id: uid(), name: 'Prof. Gupta', department: 'CSE', subjects: [] },
-    { id: uid(), name: 'Dr. Patel', department: 'CSE', subjects: [] },
+    { id: uid(), name: 'Dr. Sharma', department: 'CSE', subjects: [], availableDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'] },
+    { id: uid(), name: 'Prof. Gupta', department: 'CSE', subjects: [], availableDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'] },
+    { id: uid(), name: 'Dr. Patel', department: 'CSE', subjects: [], availableDays: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'] },
   ];
   set(KEYS.faculty, sampleFaculty);
 

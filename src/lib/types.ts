@@ -7,6 +7,7 @@ export interface Faculty {
   name: string;
   department: string;
   subjects: string[]; // subject IDs this faculty can teach
+  availableDays: string[]; // days the faculty is available
 }
 
 export interface Subject {
