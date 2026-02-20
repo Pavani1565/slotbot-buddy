@@ -12,7 +12,7 @@ import GeneratePage from "./pages/GeneratePage";
 import AbsencePage from "./pages/AbsencePage";
 import TimetablePage from "./pages/TimetablePage";
 import NotFound from "./pages/NotFound";
-
+import SettingsPage from "./pages/SettingsPage";
 const queryClient = new QueryClient();
 
 const App = () => (
@@ -24,6 +24,7 @@ const App = () => (
         <Routes>
           <Route path="/" element={<Index />} />
           <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/settings" element={<SettingsPage />} />
           <Route path="/faculty" element={<FacultyPage />} />
           <Route path="/subjects" element={<SubjectsPage />} />
           <Route path="/classrooms" element={<RoomsPage roomType="classroom" />} />

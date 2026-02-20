@@ -1,14 +1,16 @@
 import { useState, useEffect } from 'react';
-import { getFaculty, addFaculty, deleteFaculty, updateFaculty, uid, getSubjects } from '@/lib/store';
-import { Faculty, Subject, DAYS, DEFAULT_SLOTS } from '@/lib/types';
+import { getFaculty, addFaculty, deleteFaculty, updateFaculty, uid, getSubjects, getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
+import { Faculty, Subject } from '@/lib/types';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Trash2, Plus, Edit2, Check, X } from 'lucide-react';
 
-const TIME_OPTIONS = DEFAULT_SLOTS.map(s => s.start);
-
 const FacultyPage = () => {
+  const config = getSchoolConfig();
+  const DAYS = config.workingDays;
+  const TIME_OPTIONS = generateSlotsFromConfig(config).map(s => s.start);
+
   const [faculty, setFacultyList] = useState<Faculty[]>([]);
   const [subjects, setSubjectsList] = useState<Subject[]>([]);
   const [name, setName] = useState('');

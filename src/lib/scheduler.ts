@@ -4,8 +4,8 @@
 // to faculty, rooms, and time slots
 // =============================================
 
-import { TimetableEntry, DAYS } from './types';
-import { getFaculty, getSubjects, getRooms, getSlots, uid, getTimetable, setTimetable, setPrevTimetable, getAbsences } from './store';
+import { TimetableEntry } from './types';
+import { getFaculty, getSubjects, getRooms, getSlots, uid, getTimetable, setTimetable, setPrevTimetable, getAbsences, getSchoolConfig } from './store';
 
 /**
  * Greedy Timetable Generator
@@ -25,6 +25,8 @@ export function generateTimetable(): { entries: TimetableEntry[]; conflicts: str
   const subjects = getSubjects();
   const rooms = getRooms();
   const slots = getSlots();
+  const config = getSchoolConfig();
+  const workingDays = config.workingDays;
   const conflicts: string[] = [];
 
   // Save current timetable as previous (for change detection)
@@ -74,7 +76,7 @@ export function generateTimetable(): { entries: TimetableEntry[]; conflicts: str
     }
 
     // Try to spread across days (only days the faculty is available)
-    const facultyDays = chosenFaculty.availableDays && chosenFaculty.availableDays.length > 0 ? chosenFaculty.availableDays : DAYS;
+    const facultyDays = chosenFaculty.availableDays && chosenFaculty.availableDays.length > 0 ? chosenFaculty.availableDays : workingDays;
     
     // Get faculty available time slots per day
     const facultySlots = chosenFaculty.availableSlots || {};
