@@ -3,7 +3,7 @@
 // Handles CRUD operations for all entities
 // =============================================
 
-import { Faculty, Subject, Room, TimeSlot, TimetableEntry, AbsenceRecord, DAYS, DEFAULT_SLOTS } from './types';
+import { Faculty, Subject, Room, TimeSlot, TimetableEntry, AbsenceRecord, SchoolConfig, DEFAULT_CONFIG, Break } from './types';
 
 const KEYS = {
   faculty: 'tms_faculty',
@@ -14,6 +14,7 @@ const KEYS = {
   prevTimetable: 'tms_prev_timetable',
   absences: 'tms_absences',
   initialized: 'tms_initialized',
+  config: 'tms_config',
 };
 
 function get<T>(key: string, fallback: T[] = []): T[] {
@@ -64,12 +65,56 @@ export const setPrevTimetable = (t: TimetableEntry[]) => set(KEYS.prevTimetable,
 export const getAbsences = (): AbsenceRecord[] => get<AbsenceRecord>(KEYS.absences);
 export const addAbsence = (a: AbsenceRecord) => { const all = getAbsences(); all.push(a); set(KEYS.absences, all); };
 
-// ---- Initialize default slots if first run ----
-export function initializeDefaults() {
-  if (localStorage.getItem(KEYS.initialized)) return;
+// ---- School Config ----
+export const getSchoolConfig = (): SchoolConfig => {
+  try {
+    const data = localStorage.getItem(KEYS.config);
+    return data ? JSON.parse(data) : DEFAULT_CONFIG;
+  } catch { return DEFAULT_CONFIG; }
+};
+export const setSchoolConfig = (c: SchoolConfig) => {
+  localStorage.setItem(KEYS.config, JSON.stringify(c));
+};
+
+/** Generate time slots from school config */
+export function generateSlotsFromConfig(config: SchoolConfig): { start: string; end: string }[] {
+  const slots: { start: string; end: string }[] = [];
+  const [startH, startM] = config.startTime.split(':').map(Number);
+  let currentMinutes = startH * 60 + startM;
+  const [endH, endM] = config.endTime.split(':').map(Number);
+  const endMinutes = endH * 60 + endM;
+
+  // Collect all breaks sorted by afterSlot
+  const allBreaks: Break[] = [
+    { name: 'Lunch', afterSlot: config.lunchAfterSlot, durationMinutes: config.lunchDurationMinutes },
+    ...config.otherBreaks,
+  ].sort((a, b) => a.afterSlot - b.afterSlot);
+
+  let slotCount = 0;
+  while (currentMinutes + config.slotDurationMinutes <= endMinutes) {
+    const slotStart = `${String(Math.floor(currentMinutes / 60)).padStart(2, '0')}:${String(currentMinutes % 60).padStart(2, '0')}`;
+    currentMinutes += config.slotDurationMinutes;
+    const slotEnd = `${String(Math.floor(currentMinutes / 60)).padStart(2, '0')}:${String(currentMinutes % 60).padStart(2, '0')}`;
+    slots.push({ start: slotStart, end: slotEnd });
+    slotCount++;
+
+    // Check if any break should be inserted after this slot
+    for (const brk of allBreaks) {
+      if (brk.afterSlot === slotCount) {
+        currentMinutes += brk.durationMinutes;
+      }
+    }
+  }
+  return slots;
+}
+
+/** Regenerate TimeSlot entities from config and save */
+export function regenerateSlots() {
+  const config = getSchoolConfig();
+  const slotDefs = generateSlotsFromConfig(config);
   const slots: TimeSlot[] = [];
-  DAYS.forEach(day => {
-    DEFAULT_SLOTS.forEach(s => {
+  config.workingDays.forEach(day => {
+    slotDefs.forEach(s => {
       slots.push({
         id: uid(),
         day,
@@ -80,6 +125,14 @@ export function initializeDefaults() {
     });
   });
   setSlots(slots);
+}
+
+// ---- Initialize default slots if first run ----
+export function initializeDefaults() {
+  if (localStorage.getItem(KEYS.initialized)) return;
+  
+  setSchoolConfig(DEFAULT_CONFIG);
+  regenerateSlots();
 
   // Add sample data for quick demo
   const sampleFaculty: Faculty[] = [
