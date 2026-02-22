@@ -24,6 +24,8 @@ export interface Room {
   name: string;
   capacity: number;
   type: 'classroom' | 'lab';
+  building: string;
+  floor: number;
 }
 
 export interface TimeSlot {

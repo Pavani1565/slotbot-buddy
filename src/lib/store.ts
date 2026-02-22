@@ -156,9 +156,9 @@ export function initializeDefaults() {
   set(KEYS.faculty, sampleFaculty);
 
   const sampleRooms: Room[] = [
-    { id: uid(), name: 'Room 101', capacity: 60, type: 'classroom' },
-    { id: uid(), name: 'Room 102', capacity: 60, type: 'classroom' },
-    { id: uid(), name: 'Lab A', capacity: 30, type: 'lab' },
+    { id: uid(), name: 'Room 101', capacity: 60, type: 'classroom', building: 'Block A', floor: 1 },
+    { id: uid(), name: 'Room 102', capacity: 60, type: 'classroom', building: 'Block A', floor: 2 },
+    { id: uid(), name: 'Lab A', capacity: 30, type: 'lab', building: 'Block B', floor: 1 },
   ];
   set(KEYS.rooms, sampleRooms);
 

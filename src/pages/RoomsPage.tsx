@@ -14,14 +14,16 @@ const RoomsPage = ({ roomType }: { roomType: 'classroom' | 'lab' }) => {
   const [rooms, setList] = useState<Room[]>([]);
   const [name, setName] = useState('');
   const [capacity, setCapacity] = useState('60');
+  const [building, setBuilding] = useState('');
+  const [floor, setFloor] = useState('1');
 
   const reload = () => setList(getRooms().filter(r => r.type === roomType));
   useEffect(reload, [roomType]);
 
   const handleAdd = () => {
-    if (!name.trim()) return;
-    addRoom({ id: uid(), name: name.trim(), capacity: parseInt(capacity) || 30, type: roomType });
-    setName(''); setCapacity(roomType === 'lab' ? '30' : '60');
+    if (!name.trim() || !building.trim()) return;
+    addRoom({ id: uid(), name: name.trim(), capacity: parseInt(capacity) || 30, type: roomType, building: building.trim(), floor: parseInt(floor) || 1 });
+    setName(''); setCapacity(roomType === 'lab' ? '30' : '60'); setBuilding(''); setFloor('1');
     reload();
   };
 
@@ -37,6 +39,8 @@ const RoomsPage = ({ roomType }: { roomType: 'classroom' | 'lab' }) => {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
             <Input placeholder={isLab ? 'Lab Name' : 'Room Name'} value={name} onChange={e => setName(e.target.value)} />
             <Input placeholder="Capacity" type="number" value={capacity} onChange={e => setCapacity(e.target.value)} />
+            <Input placeholder="Building / Block" value={building} onChange={e => setBuilding(e.target.value)} />
+            <Input placeholder="Floor" type="number" value={floor} onChange={e => setFloor(e.target.value)} />
           </div>
           <Button onClick={handleAdd} className="gap-2"><Plus className="w-4 h-4" /> Add {isLab ? 'Lab' : 'Classroom'}</Button>
         </div>
@@ -46,7 +50,7 @@ const RoomsPage = ({ roomType }: { roomType: 'classroom' | 'lab' }) => {
             <div key={r.id} className="bg-card rounded-xl p-4 card-shadow flex items-center justify-between">
               <div>
                 <p className="font-semibold text-card-foreground">{r.name}</p>
-                <p className="text-sm text-muted-foreground">Capacity: {r.capacity}</p>
+                <p className="text-sm text-muted-foreground">Capacity: {r.capacity} · {r.building || 'No block'}, Floor {r.floor ?? '?'}</p>
               </div>
               <button onClick={() => { deleteRoom(r.id); reload(); }} className="text-destructive hover:text-destructive/80"><Trash2 className="w-4 h-4" /></button>
             </div>
