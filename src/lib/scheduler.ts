@@ -1,24 +1,57 @@
 // =============================================
 // GREEDY TIMETABLE SCHEDULING ALGORITHM
-// Uses first-fit approach to assign subjects
-// to faculty, rooms, and time slots
+// Uses first-fit approach with proximity awareness
+// and first-slot guarantee per subject
 // =============================================
 
-import { TimetableEntry } from './types';
+import { TimetableEntry, Room } from './types';
 import { getFaculty, getSubjects, getRooms, getSlots, uid, getTimetable, setTimetable, setPrevTimetable, getAbsences, getSchoolConfig } from './store';
+
+/**
+ * Calculate proximity score between two rooms.
+ * Lower = closer. Same building+floor = 0, same building diff floor = 1, diff building = 3
+ */
+function roomDistance(a: Room, b: Room): number {
+  if (a.building === b.building && a.floor === b.floor) return 0;
+  if (a.building === b.building) return Math.abs(a.floor - b.floor);
+  return 3 + Math.abs(a.floor - b.floor); // different building penalty
+}
+
+/**
+ * Find the best room considering proximity to the faculty's previous class
+ */
+function pickBestRoom(
+  suitableRooms: Room[],
+  occupiedRoomIds: Set<string>,
+  prevRoomId: string | null,
+  allRooms: Room[]
+): Room | undefined {
+  const freeRooms = suitableRooms.filter(r => !occupiedRoomIds.has(r.id));
+  if (freeRooms.length === 0) return undefined;
+  if (!prevRoomId) return freeRooms[0];
+
+  const prevRoom = allRooms.find(r => r.id === prevRoomId);
+  if (!prevRoom) return freeRooms[0];
+
+  // Sort by distance to previous room
+  freeRooms.sort((a, b) => roomDistance(a, prevRoom) - roomDistance(b, prevRoom));
+  return freeRooms[0];
+}
 
 /**
  * Greedy Timetable Generator
  * 
  * Algorithm:
  * 1. For each subject, find assigned faculty
- * 2. For each required hour, find first available slot
- * 3. Check no faculty clash (faculty not already teaching)
- * 4. Check no room clash (room not already in use)
- * 5. For labs, ensure room type = 'lab'
- * 6. Theory classes: max 1 per day per subject
- * 7. Labs: can have multiple slots on the same day
- * 8. Respect faculty available days AND time slots
+ * 2. PHASE 1: Try to schedule one first-slot class per subject
+ * 3. PHASE 2: Schedule remaining hours with proximity awareness
+ * 4. Check no faculty clash (faculty not already teaching)
+ * 5. Check no room clash (room not already in use)
+ * 6. For labs, ensure room type = 'lab'
+ * 7. Theory classes: max 1 per day per subject
+ * 8. Labs: can have multiple slots on the same day
+ * 9. Respect faculty available days AND time slots
+ * 10. Prefer rooms near faculty's previous class
  */
 export function generateTimetable(): { entries: TimetableEntry[]; conflicts: string[] } {
   const faculty = getFaculty();
@@ -48,20 +81,89 @@ export function generateTimetable(): { entries: TimetableEntry[]; conflicts: str
   // Track which days a theory subject has already been scheduled on
   const subjectDayUsed: Record<string, Set<string>> = {};
 
-  // For each subject, try to schedule required hours
+  // Track last room used by each faculty (for proximity)
+  const facultyLastRoom: Record<string, string> = {};
+
+  // Find the earliest time slot for each day
+  const firstSlotByDay: Record<string, string> = {};
+  for (const slot of slots) {
+    if (!firstSlotByDay[slot.day] || slot.startTime < firstSlotByDay[slot.day]) {
+      firstSlotByDay[slot.day] = slot.startTime;
+    }
+  }
+
+  // Helper to attempt scheduling a subject in a specific slot
+  const trySchedule = (subject: typeof subjects[0], chosenFaculty: typeof faculty[0], slot: typeof slots[0], suitableRooms: Room[]): boolean => {
+    const occ = getOccupied(slot.id);
+    if (occ.facultyIds.has(chosenFaculty.id)) return false;
+
+    const freeRoom = pickBestRoom(suitableRooms, occ.roomIds, facultyLastRoom[chosenFaculty.id] || null, rooms);
+    if (!freeRoom) return false;
+
+    entries.push({
+      id: uid(),
+      slotId: slot.id,
+      subjectId: subject.id,
+      facultyId: chosenFaculty.id,
+      roomId: freeRoom.id,
+      day: slot.day,
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+    });
+
+    occ.facultyIds.add(chosenFaculty.id);
+    occ.roomIds.add(freeRoom.id);
+    facultyLastRoom[chosenFaculty.id] = freeRoom.id;
+    subjectDayUsed[subject.id].add(slot.day);
+    return true;
+  };
+
+  // PHASE 1: Guarantee each subject gets at least one first-slot class
   for (const subject of subjects) {
-    // Find faculty who can teach this subject
+    const assignedFaculty = faculty.filter(f => f.subjects.includes(subject.id));
+    if (assignedFaculty.length === 0) continue;
+    const chosenFaculty = assignedFaculty[0];
+
+    if (!subjectDayUsed[subject.id]) subjectDayUsed[subject.id] = new Set();
+
+    const suitableRooms = rooms.filter(r =>
+      subject.type === 'lab' ? r.type === 'lab' : r.type === 'classroom'
+    );
+    if (suitableRooms.length === 0) continue;
+
+    const facultyDays = chosenFaculty.availableDays?.length > 0 ? chosenFaculty.availableDays : workingDays;
+    const facultySlots = chosenFaculty.availableSlots || {};
+
+    // Try to place one class in the first slot of any available day
+    for (const day of facultyDays) {
+      const firstTime = firstSlotByDay[day];
+      if (!firstTime) continue;
+
+      const dayAvailableTimes = facultySlots[day];
+      if (dayAvailableTimes && dayAvailableTimes.length > 0 && !dayAvailableTimes.includes(firstTime)) continue;
+
+      const firstSlot = slots.find(s => s.day === day && s.startTime === firstTime);
+      if (!firstSlot) continue;
+
+      if (trySchedule(subject, chosenFaculty, firstSlot, suitableRooms)) break;
+    }
+  }
+
+  // PHASE 2: Schedule remaining hours
+  for (const subject of subjects) {
     const assignedFaculty = faculty.filter(f => f.subjects.includes(subject.id));
     if (assignedFaculty.length === 0) {
       conflicts.push(`No faculty assigned for ${subject.name} (${subject.code})`);
       continue;
     }
 
-    const chosenFaculty = assignedFaculty[0]; // pick first available
-    let hoursScheduled = 0;
+    const chosenFaculty = assignedFaculty[0];
+    if (!subjectDayUsed[subject.id]) subjectDayUsed[subject.id] = new Set();
 
-    // Find suitable rooms
-    const suitableRooms = rooms.filter(r => 
+    // Count already scheduled hours from phase 1
+    let hoursScheduled = entries.filter(e => e.subjectId === subject.id).length;
+
+    const suitableRooms = rooms.filter(r =>
       subject.type === 'lab' ? r.type === 'lab' : r.type === 'classroom'
     );
 
@@ -70,15 +172,7 @@ export function generateTimetable(): { entries: TimetableEntry[]; conflicts: str
       continue;
     }
 
-    // Initialize day tracking for this subject
-    if (!subjectDayUsed[subject.id]) {
-      subjectDayUsed[subject.id] = new Set();
-    }
-
-    // Try to spread across days (only days the faculty is available)
-    const facultyDays = chosenFaculty.availableDays && chosenFaculty.availableDays.length > 0 ? chosenFaculty.availableDays : workingDays;
-    
-    // Get faculty available time slots per day
+    const facultyDays = chosenFaculty.availableDays?.length > 0 ? chosenFaculty.availableDays : workingDays;
     const facultySlots = chosenFaculty.availableSlots || {};
 
     for (const day of facultyDays) {
@@ -95,40 +189,18 @@ export function generateTimetable(): { entries: TimetableEntry[]; conflicts: str
         // For theory: skip if already scheduled on this day
         if (subject.type === 'theory' && subjectDayUsed[subject.id].has(day)) break;
 
+        // Check if this slot already has this subject scheduled (from phase 1)
+        if (entries.some(e => e.slotId === slot.id && e.subjectId === subject.id)) continue;
+
         // Check if faculty is available at this specific time slot
         const dayAvailableTimes = facultySlots[day];
         if (dayAvailableTimes && dayAvailableTimes.length > 0) {
-          // Faculty has specific time preferences for this day
           if (!dayAvailableTimes.includes(slot.startTime)) continue;
         }
 
-        const occ = getOccupied(slot.id);
-
-        // Check faculty clash
-        if (occ.facultyIds.has(chosenFaculty.id)) continue;
-
-        // Find a free room
-        const freeRoom = suitableRooms.find(r => !occ.roomIds.has(r.id));
-        if (!freeRoom) continue;
-
-        // Schedule it!
-        entries.push({
-          id: uid(),
-          slotId: slot.id,
-          subjectId: subject.id,
-          facultyId: chosenFaculty.id,
-          roomId: freeRoom.id,
-          day: slot.day,
-          startTime: slot.startTime,
-          endTime: slot.endTime,
-        });
-
-        occ.facultyIds.add(chosenFaculty.id);
-        occ.roomIds.add(freeRoom.id);
-        hoursScheduled++;
-
-        // Mark this day as used for this subject
-        subjectDayUsed[subject.id].add(day);
+        if (trySchedule(subject, chosenFaculty, slot, suitableRooms)) {
+          hoursScheduled++;
+        }
       }
     }
 
