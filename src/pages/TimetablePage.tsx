@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
-import { getTimetable, getSubjects, getFaculty, getRooms, getSlots } from '@/lib/store';
-import { TimetableEntry, Subject, Faculty, Room, TimeSlot, DAYS, DEFAULT_SLOTS } from '@/lib/types';
+import { getTimetable, getSubjects, getFaculty, getRooms, getSlots, getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
+import { TimetableEntry, Subject, Faculty, Room, TimeSlot } from '@/lib/types';
 import PageHeader from '@/components/PageHeader';
 
 /**
@@ -12,6 +12,10 @@ const TimetablePage = () => {
   const [subjects, setSubjects] = useState<Map<string, Subject>>(new Map());
   const [facultyMap, setFacultyMap] = useState<Map<string, Faculty>>(new Map());
   const [roomMap, setRoomMap] = useState<Map<string, Room>>(new Map());
+
+  const config = getSchoolConfig();
+  const DAYS = config.workingDays;
+  const slotDefs = generateSlotsFromConfig(config);
 
   useEffect(() => {
     setEntries(getTimetable());
@@ -62,7 +66,7 @@ const TimetablePage = () => {
                 </tr>
               </thead>
               <tbody>
-                {DEFAULT_SLOTS.map(slot => (
+                {slotDefs.map(slot => (
                   <tr key={slot.start} className="border-b border-border last:border-0">
                     <td className="p-3 text-xs text-muted-foreground font-medium whitespace-nowrap">
                       {slot.start}<br />{slot.end}
