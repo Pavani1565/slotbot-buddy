@@ -18,10 +18,28 @@ const TimetablePage = () => {
   const slotDefs = generateSlotsFromConfig(config);
 
   useEffect(() => {
-    setEntries(getTimetable());
-    setSubjects(new Map(getSubjects().map(s => [s.id, s])));
-    setFacultyMap(new Map(getFaculty().map(f => [f.id, f])));
-    setRoomMap(new Map(getRooms().map(r => [r.id, r])));
+    // Re-fetch all data to ensure consistency with latest generated timetable
+    const timetableEntries = getTimetable();
+    setEntries(timetableEntries);
+    
+    const allSubjects = getSubjects();
+    const allFaculty = getFaculty();
+    const allRooms = getRooms();
+    
+    setSubjects(new Map(allSubjects.map(s => [s.id, s])));
+    setFacultyMap(new Map(allFaculty.map(f => [f.id, f])));
+    setRoomMap(new Map(allRooms.map(r => [r.id, r])));
+    
+    // Filter out entries that reference deleted entities
+    const validEntries = timetableEntries.filter(e => 
+      allSubjects.some(s => s.id === e.subjectId) &&
+      allFaculty.some(f => f.id === e.facultyId) &&
+      allRooms.some(r => r.id === e.roomId)
+    );
+    
+    if (validEntries.length !== timetableEntries.length) {
+      setEntries(validEntries);
+    }
   }, []);
 
   const getEntry = (day: string, slotStart: string) => {
