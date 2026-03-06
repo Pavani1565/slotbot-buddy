@@ -54,6 +54,9 @@ function pickBestRoom(
  * 10. Prefer rooms near faculty's previous class
  */
 export function generateTimetable(): { entries: TimetableEntry[]; conflicts: string[] } {
+  // Always regenerate slots from config to ensure consistency
+  regenerateSlots();
+  
   const faculty = getFaculty();
   const subjects = getSubjects();
   const rooms = getRooms();
