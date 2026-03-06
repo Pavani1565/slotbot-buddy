@@ -4,7 +4,8 @@ import { SchoolConfig, ALL_DAYS, Break } from '@/lib/types';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Save, Plus, Trash2, Clock, Calendar, Coffee } from 'lucide-react';
+import { Switch } from '@/components/ui/switch';
+import { Save, Plus, Trash2, Clock, Calendar, Coffee, FlaskConical } from 'lucide-react';
 import { toast } from 'sonner';
 
 const SettingsPage = () => {
@@ -113,6 +114,25 @@ const SettingsPage = () => {
                 onChange={e => setConfig(prev => ({ ...prev, slotDurationMinutes: Number(e.target.value) }))}
               />
             </div>
+          </div>
+        </div>
+
+        {/* Continuous Lab Periods */}
+        <div className="bg-card rounded-xl p-6 card-shadow mb-6">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <FlaskConical className="w-5 h-5 text-accent" />
+              <div>
+                <h3 className="font-display font-semibold text-foreground">Continuous Lab Periods</h3>
+                <p className="text-sm text-muted-foreground">
+                  When enabled, lab subjects will be scheduled in consecutive time slots on the same day.
+                </p>
+              </div>
+            </div>
+            <Switch
+              checked={config.continuousLab ?? true}
+              onCheckedChange={checked => setConfig(prev => ({ ...prev, continuousLab: checked }))}
+            />
           </div>
         </div>
 

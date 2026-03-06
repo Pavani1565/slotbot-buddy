@@ -70,6 +70,7 @@ export interface SchoolConfig {
   lunchAfterSlot: number; // insert lunch after this many slots
   lunchDurationMinutes: number;
   otherBreaks: Break[];
+  continuousLab: boolean; // whether lab subjects get consecutive periods
 }
 
 export const ALL_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -84,6 +85,7 @@ export const DEFAULT_CONFIG: SchoolConfig = {
   otherBreaks: [
     { name: 'Short Break', afterSlot: 2, durationMinutes: 15 },
   ],
+  continuousLab: true,
 };
 
 // DAYS and DEFAULT_SLOTS are now computed from config — use getSchoolConfig() + generateSlotsFromConfig()

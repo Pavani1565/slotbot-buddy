@@ -178,6 +178,9 @@ export function generateTimetable(): { entries: TimetableEntry[]; conflicts: str
     const facultyDays = chosenFaculty.availableDays?.length > 0 ? chosenFaculty.availableDays : workingDays;
     const facultySlots = chosenFaculty.availableSlots || {};
 
+    // Continuous lab: try to schedule consecutive slots on the same day
+    const isContinuousLab = subject.type === 'lab' && config.continuousLab;
+
     for (const day of facultyDays) {
       if (hoursScheduled >= subject.hoursPerWeek) break;
 
@@ -186,23 +189,49 @@ export function generateTimetable(): { entries: TimetableEntry[]; conflicts: str
 
       const daySlots = slots.filter(s => s.day === day);
 
-      for (const slot of daySlots) {
-        if (hoursScheduled >= subject.hoursPerWeek) break;
+      if (isContinuousLab) {
+        // Try to find consecutive free slots for the remaining hours
+        const remaining = subject.hoursPerWeek - hoursScheduled;
+        for (let startIdx = 0; startIdx <= daySlots.length - remaining; startIdx++) {
+          const consecutive = daySlots.slice(startIdx, startIdx + remaining);
+          // Check all slots are available
+          const allFree = consecutive.every(slot => {
+            const dayAvailableTimes = facultySlots[day];
+            if (dayAvailableTimes && dayAvailableTimes.length > 0 && !dayAvailableTimes.includes(slot.startTime)) return false;
+            const occ = getOccupied(slot.id);
+            if (occ.facultyIds.has(chosenFaculty.id)) return false;
+            if (entries.some(e => e.slotId === slot.id && e.subjectId === subject.id)) return false;
+            return suitableRooms.some(r => !occ.roomIds.has(r.id));
+          });
 
-        // For theory: skip if already scheduled on this day
-        if (subject.type === 'theory' && subjectDayUsed[subject.id].has(day)) break;
-
-        // Check if this slot already has this subject scheduled (from phase 1)
-        if (entries.some(e => e.slotId === slot.id && e.subjectId === subject.id)) continue;
-
-        // Check if faculty is available at this specific time slot
-        const dayAvailableTimes = facultySlots[day];
-        if (dayAvailableTimes && dayAvailableTimes.length > 0) {
-          if (!dayAvailableTimes.includes(slot.startTime)) continue;
+          if (allFree) {
+            for (const slot of consecutive) {
+              if (trySchedule(subject, chosenFaculty, slot, suitableRooms)) {
+                hoursScheduled++;
+              }
+            }
+            break; // scheduled all consecutive, move to next day/subject
+          }
         }
+      } else {
+        for (const slot of daySlots) {
+          if (hoursScheduled >= subject.hoursPerWeek) break;
 
-        if (trySchedule(subject, chosenFaculty, slot, suitableRooms)) {
-          hoursScheduled++;
+          // For theory: skip if already scheduled on this day
+          if (subject.type === 'theory' && subjectDayUsed[subject.id].has(day)) break;
+
+          // Check if this slot already has this subject scheduled (from phase 1)
+          if (entries.some(e => e.slotId === slot.id && e.subjectId === subject.id)) continue;
+
+          // Check if faculty is available at this specific time slot
+          const dayAvailableTimes = facultySlots[day];
+          if (dayAvailableTimes && dayAvailableTimes.length > 0) {
+            if (!dayAvailableTimes.includes(slot.startTime)) continue;
+          }
+
+          if (trySchedule(subject, chosenFaculty, slot, suitableRooms)) {
+            hoursScheduled++;
+          }
         }
       }
     }
