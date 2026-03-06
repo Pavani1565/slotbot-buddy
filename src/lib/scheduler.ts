@@ -5,7 +5,7 @@
 // =============================================
 
 import { TimetableEntry, Room } from './types';
-import { getFaculty, getSubjects, getRooms, getSlots, uid, getTimetable, setTimetable, setPrevTimetable, getAbsences, getSchoolConfig } from './store';
+import { getFaculty, getSubjects, getRooms, getSlots, uid, getTimetable, setTimetable, setPrevTimetable, getAbsences, getSchoolConfig, regenerateSlots } from './store';
 
 /**
  * Calculate proximity score between two rooms.
