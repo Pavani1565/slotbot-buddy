@@ -70,6 +70,7 @@ export interface SchoolConfig {
   lunchAfterSlot: number; // insert lunch after this many slots
   lunchDurationMinutes: number;
   otherBreaks: Break[];
+  continuousLab: boolean; // whether lab subjects get consecutive periods
 }
 
 export const ALL_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
