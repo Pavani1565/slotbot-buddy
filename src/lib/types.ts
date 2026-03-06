@@ -85,6 +85,7 @@ export const DEFAULT_CONFIG: SchoolConfig = {
   otherBreaks: [
     { name: 'Short Break', afterSlot: 2, durationMinutes: 15 },
   ],
+  continuousLab: true,
 };
 
 // DAYS and DEFAULT_SLOTS are now computed from config — use getSchoolConfig() + generateSlotsFromConfig()
