@@ -3,7 +3,11 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { AuthProvider } from "@/hooks/useAuth";
+import { ProtectedRoute } from "@/components/ProtectedRoute";
 import Index from "./pages/Index";
+import AuthPage from "./pages/AuthPage";
+import RoleSelectPage from "./pages/RoleSelectPage";
 import Dashboard from "./pages/Dashboard";
 import FacultyPage from "./pages/FacultyPage";
 import SubjectsPage from "./pages/SubjectsPage";
@@ -11,30 +15,46 @@ import RoomsPage from "./pages/RoomsPage";
 import GeneratePage from "./pages/GeneratePage";
 import AbsencePage from "./pages/AbsencePage";
 import TimetablePage from "./pages/TimetablePage";
-import NotFound from "./pages/NotFound";
+import TeacherDashboard from "./pages/TeacherDashboard";
+import StudentDashboard from "./pages/StudentDashboard";
 import SettingsPage from "./pages/SettingsPage";
+import NotFound from "./pages/NotFound";
+
 const queryClient = new QueryClient();
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
-      <Toaster />
-      <Sonner />
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Index />} />
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/settings" element={<SettingsPage />} />
-          <Route path="/faculty" element={<FacultyPage />} />
-          <Route path="/subjects" element={<SubjectsPage />} />
-          <Route path="/classrooms" element={<RoomsPage roomType="classroom" />} />
-          <Route path="/labs" element={<RoomsPage roomType="lab" />} />
-          <Route path="/generate" element={<GeneratePage />} />
-          <Route path="/absence" element={<AbsencePage />} />
-          <Route path="/timetable" element={<TimetablePage />} />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </BrowserRouter>
+      <AuthProvider>
+        <Toaster />
+        <Sonner />
+        <BrowserRouter>
+          <Routes>
+            <Route path="/" element={<Index />} />
+            <Route path="/auth" element={<AuthPage />} />
+            <Route path="/role-select" element={<RoleSelectPage />} />
+
+            {/* Admin routes */}
+            <Route path="/dashboard" element={<ProtectedRoute allowedRoles={['admin']}><Dashboard /></ProtectedRoute>} />
+            <Route path="/settings" element={<ProtectedRoute allowedRoles={['admin']}><SettingsPage /></ProtectedRoute>} />
+            <Route path="/faculty" element={<ProtectedRoute allowedRoles={['admin']}><FacultyPage /></ProtectedRoute>} />
+            <Route path="/subjects" element={<ProtectedRoute allowedRoles={['admin']}><SubjectsPage /></ProtectedRoute>} />
+            <Route path="/classrooms" element={<ProtectedRoute allowedRoles={['admin']}><RoomsPage roomType="classroom" /></ProtectedRoute>} />
+            <Route path="/labs" element={<ProtectedRoute allowedRoles={['admin']}><RoomsPage roomType="lab" /></ProtectedRoute>} />
+            <Route path="/generate" element={<ProtectedRoute allowedRoles={['admin']}><GeneratePage /></ProtectedRoute>} />
+            <Route path="/absence" element={<ProtectedRoute allowedRoles={['admin']}><AbsencePage /></ProtectedRoute>} />
+            <Route path="/timetable" element={<ProtectedRoute allowedRoles={['admin']}><TimetablePage /></ProtectedRoute>} />
+
+            {/* Teacher route */}
+            <Route path="/teacher" element={<ProtectedRoute allowedRoles={['teacher']}><TeacherDashboard /></ProtectedRoute>} />
+
+            {/* Student route */}
+            <Route path="/student" element={<ProtectedRoute allowedRoles={['student']}><StudentDashboard /></ProtectedRoute>} />
+
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
     </TooltipProvider>
   </QueryClientProvider>
 );
