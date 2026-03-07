@@ -14,16 +14,291 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      branches: {
+        Row: {
+          code: string
+          created_at: string
+          id: string
+          name: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          id?: string
+          name: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
+      faculty: {
+        Row: {
+          available_days: string[]
+          created_at: string
+          department: string
+          id: string
+          name: string
+          user_id: string | null
+        }
+        Insert: {
+          available_days?: string[]
+          created_at?: string
+          department?: string
+          id?: string
+          name: string
+          user_id?: string | null
+        }
+        Update: {
+          available_days?: string[]
+          created_at?: string
+          department?: string
+          id?: string
+          name?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      profiles: {
+        Row: {
+          created_at: string
+          full_name: string
+          id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          full_name?: string
+          id?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          full_name?: string
+          id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      rooms: {
+        Row: {
+          building: string
+          capacity: number
+          created_at: string
+          floor: number
+          id: string
+          name: string
+          type: string
+        }
+        Insert: {
+          building?: string
+          capacity?: number
+          created_at?: string
+          floor?: number
+          id?: string
+          name: string
+          type?: string
+        }
+        Update: {
+          building?: string
+          capacity?: number
+          created_at?: string
+          floor?: number
+          id?: string
+          name?: string
+          type?: string
+        }
+        Relationships: []
+      }
+      sections: {
+        Row: {
+          branch_id: string
+          created_at: string
+          id: string
+          name: string
+        }
+        Insert: {
+          branch_id: string
+          created_at?: string
+          id?: string
+          name: string
+        }
+        Update: {
+          branch_id?: string
+          created_at?: string
+          id?: string
+          name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sections_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      student_sections: {
+        Row: {
+          id: string
+          section_id: string
+          user_id: string
+        }
+        Insert: {
+          id?: string
+          section_id: string
+          user_id: string
+        }
+        Update: {
+          id?: string
+          section_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "student_sections_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "sections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      subjects: {
+        Row: {
+          code: string
+          color_index: number
+          created_at: string
+          hours_per_week: number
+          id: string
+          name: string
+          type: string
+        }
+        Insert: {
+          code: string
+          color_index?: number
+          created_at?: string
+          hours_per_week?: number
+          id?: string
+          name: string
+          type?: string
+        }
+        Update: {
+          code?: string
+          color_index?: number
+          created_at?: string
+          hours_per_week?: number
+          id?: string
+          name?: string
+          type?: string
+        }
+        Relationships: []
+      }
+      timetable_entries: {
+        Row: {
+          created_at: string
+          day: string
+          end_time: string
+          faculty_id: string
+          id: string
+          room_id: string
+          section_id: string
+          start_time: string
+          subject_id: string
+        }
+        Insert: {
+          created_at?: string
+          day: string
+          end_time: string
+          faculty_id: string
+          id?: string
+          room_id: string
+          section_id: string
+          start_time: string
+          subject_id: string
+        }
+        Update: {
+          created_at?: string
+          day?: string
+          end_time?: string
+          faculty_id?: string
+          id?: string
+          room_id?: string
+          section_id?: string
+          start_time?: string
+          subject_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "timetable_entries_faculty_id_fkey"
+            columns: ["faculty_id"]
+            isOneToOne: false
+            referencedRelation: "faculty"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timetable_entries_room_id_fkey"
+            columns: ["room_id"]
+            isOneToOne: false
+            referencedRelation: "rooms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timetable_entries_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "sections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timetable_entries_subject_id_fkey"
+            columns: ["subject_id"]
+            isOneToOne: false
+            referencedRelation: "subjects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_roles: {
+        Row: {
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "teacher" | "student"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +425,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "teacher", "student"],
+    },
   },
 } as const
