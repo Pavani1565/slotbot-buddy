@@ -9,8 +9,8 @@ const SplashScreen = ({ onComplete }: { onComplete: () => void }) => {
   const [exiting, setExiting] = useState(false);
 
   useEffect(() => {
-    const exitTimer = setTimeout(() => setExiting(true), 4500);
-    const completeTimer = setTimeout(onComplete, 5000);
+    const exitTimer = setTimeout(() => setExiting(true), 3500);
+    const completeTimer = setTimeout(onComplete, 4000);
     return () => {
       clearTimeout(exitTimer);
       clearTimeout(completeTimer);
