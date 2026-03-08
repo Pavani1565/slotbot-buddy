@@ -26,7 +26,13 @@ interface TeacherEntry {
 }
 
 const TeacherDashboard = () => {
-  const { user, signOut } = useAuth();
+  const { user, signOut, setUserRole } = useAuth();
+  const navigate = useNavigate();
+
+  const handleSwitchRole = () => {
+    setUserRole(null);
+    navigate('/role-select');
+  };
   const [entries, setEntries] = useState<TeacherEntry[]>([]);
   const [facultyName, setFacultyName] = useState('');
   const [loading, setLoading] = useState(true);
