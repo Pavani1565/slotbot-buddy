@@ -17,7 +17,13 @@ const SUBJECT_COLORS = [
 ];
 
 const StudentDashboard = () => {
-  const { signOut } = useAuth();
+  const { signOut, setUserRole } = useAuth();
+  const navigate = useNavigate();
+
+  const handleSwitchRole = () => {
+    setUserRole(null);
+    navigate('/role-select');
+  };
   const [branches, setBranches] = useState<{ id: string; name: string; code: string }[]>([]);
   const [sections, setSections] = useState<{ id: string; name: string }[]>([]);
   const [selectedBranch, setSelectedBranch] = useState('');
