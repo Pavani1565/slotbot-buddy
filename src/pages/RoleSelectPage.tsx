@@ -13,7 +13,7 @@ const roles: { role: AppRole; icon: string; title: string; desc: string }[] = [
 ];
 
 const RoleSelectPage = () => {
-  const { user, role: existingRole } = useAuth();
+  const { user, role: existingRole, setUserRole } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
@@ -36,11 +36,12 @@ const RoleSelectPage = () => {
 
     const { error } = await supabase
       .from('user_roles')
-      .upsert({ user_id: user.id, role }, { onConflict: 'user_id,role' });
+      .upsert({ user_id: user.id, role }, { onConflict: 'user_id' });
 
     if (error) {
       toast({ title: 'Error', description: error.message, variant: 'destructive' });
     } else {
+      setUserRole(role);
       navigateByRole(role);
     }
     setLoading(false);
