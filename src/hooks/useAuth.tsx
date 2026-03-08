@@ -72,8 +72,12 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setRole(null);
   };
 
+  const setUserRole = (newRole: AppRole | null) => {
+    setRole(newRole);
+  };
+
   return (
-    <AuthContext.Provider value={{ session, user, role, loading, signOut }}>
+    <AuthContext.Provider value={{ session, user, role, loading, signOut, setUserRole }}>
       {children}
     </AuthContext.Provider>
   );
