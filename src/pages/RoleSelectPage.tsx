@@ -13,7 +13,7 @@ const roles: { role: AppRole; icon: string; title: string; desc: string }[] = [
 ];
 
 const RoleSelectPage = () => {
-  const { user, role: existingRole } = useAuth();
+  const { user, role: existingRole, setUserRole } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
