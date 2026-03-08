@@ -1,11 +1,17 @@
-import { Users, BookOpen, Building, FlaskConical, CalendarClock, UserX, Table, Settings } from 'lucide-react';
+import { Users, BookOpen, Building, FlaskConical, CalendarClock, UserX, Table, Settings, ArrowLeftRight, LogOut } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { useAuth } from '@/hooks/useAuth';
 import DashboardCard from '@/components/DashboardCard';
 
-/**
- * Dashboard Page
- * Main navigation hub with icon cards for all modules
- */
 const Dashboard = () => {
+  const { signOut, setUserRole } = useAuth();
+  const navigate = useNavigate();
+
+  const handleSwitchRole = () => {
+    setUserRole(null);
+    navigate('/role-select');
+  };
+
   const cards = [
     { title: 'School Settings', description: 'Days, hours & breaks', icon: Settings, to: '/settings', color: 'bg-muted' },
     { title: 'Add Faculty', description: 'Manage faculty members', icon: Users, to: '/faculty', color: 'bg-primary' },
@@ -24,10 +30,16 @@ const Dashboard = () => {
           <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center">
             <CalendarClock className="w-5 h-5 text-primary-foreground" />
           </div>
-          <div>
+          <div className="flex-1">
             <h1 className="font-display font-bold text-lg text-foreground">Timetable Manager</h1>
             <p className="text-xs text-muted-foreground">Dynamic Class & Lab Slotting System</p>
           </div>
+          <button onClick={handleSwitchRole} className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors px-3 py-1.5 rounded-lg hover:bg-muted">
+            <ArrowLeftRight className="w-4 h-4" /> Switch Role
+          </button>
+          <button onClick={signOut} className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors px-3 py-1.5 rounded-lg hover:bg-muted">
+            <LogOut className="w-4 h-4" /> Sign Out
+          </button>
         </div>
       </header>
 

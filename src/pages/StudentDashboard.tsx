@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import PageHeader from '@/components/PageHeader';
@@ -16,7 +17,13 @@ const SUBJECT_COLORS = [
 ];
 
 const StudentDashboard = () => {
-  const { signOut } = useAuth();
+  const { signOut, setUserRole } = useAuth();
+  const navigate = useNavigate();
+
+  const handleSwitchRole = () => {
+    setUserRole(null);
+    navigate('/role-select');
+  };
   const [branches, setBranches] = useState<{ id: string; name: string; code: string }[]>([]);
   const [sections, setSections] = useState<{ id: string; name: string }[]>([]);
   const [selectedBranch, setSelectedBranch] = useState('');
@@ -69,7 +76,10 @@ const StudentDashboard = () => {
       <div className="max-w-6xl mx-auto">
         <div className="flex items-center justify-between mb-6">
           <PageHeader title="My Class Timetable" subtitle="Select your branch and section" />
-          <Button variant="outline" onClick={signOut}>Sign Out</Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={handleSwitchRole}>Switch Role</Button>
+            <Button variant="outline" onClick={signOut}>Sign Out</Button>
+          </div>
         </div>
 
         <div className="bg-card rounded-xl p-4 card-shadow mb-4 flex flex-wrap gap-4 items-end">
