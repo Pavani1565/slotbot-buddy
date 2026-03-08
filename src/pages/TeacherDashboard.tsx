@@ -109,7 +109,10 @@ const TeacherDashboard = () => {
             title={`My Schedule`}
             subtitle={facultyName ? `${facultyName} — ${entries.length} classes` : 'No faculty record linked'}
           />
-          <Button variant="outline" onClick={signOut}>Sign Out</Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={handleSwitchRole}>Switch Role</Button>
+            <Button variant="outline" onClick={signOut}>Sign Out</Button>
+          </div>
         </div>
 
         {entries.length === 0 ? (

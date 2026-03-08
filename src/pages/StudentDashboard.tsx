@@ -76,7 +76,10 @@ const StudentDashboard = () => {
       <div className="max-w-6xl mx-auto">
         <div className="flex items-center justify-between mb-6">
           <PageHeader title="My Class Timetable" subtitle="Select your branch and section" />
-          <Button variant="outline" onClick={signOut}>Sign Out</Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={handleSwitchRole}>Switch Role</Button>
+            <Button variant="outline" onClick={signOut}>Sign Out</Button>
+          </div>
         </div>
 
         <div className="bg-card rounded-xl p-4 card-shadow mb-4 flex flex-wrap gap-4 items-end">
