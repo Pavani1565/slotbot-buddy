@@ -18,12 +18,6 @@ const RoleSelectPage = () => {
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    if (existingRole) {
-      navigateByRole(existingRole);
-    }
-  }, [existingRole]);
-
   const navigateByRole = (role: AppRole) => {
     if (role === 'admin') navigate('/dashboard');
     else if (role === 'teacher') navigate('/teacher');
