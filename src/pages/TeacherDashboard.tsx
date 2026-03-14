@@ -2,8 +2,9 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
-import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
+import { CalendarClock, Edit, Eye, LogOut } from 'lucide-react';
+import PageHeader from '@/components/PageHeader';
 import { getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
 
 const SUBJECT_COLORS = [
@@ -14,6 +15,8 @@ const SUBJECT_COLORS = [
   { bg: 'hsl(280, 60%, 55%, 0.12)', border: 'hsl(280, 60%, 55%, 0.35)', text: 'hsl(280, 50%, 40%)' },
   { bg: 'hsl(190, 70%, 45%, 0.12)', border: 'hsl(190, 70%, 45%, 0.35)', text: 'hsl(190, 60%, 30%)' },
 ];
+
+type ViewMode = 'hub' | 'schedule';
 
 interface TeacherEntry {
   id: string;
@@ -26,13 +29,9 @@ interface TeacherEntry {
 }
 
 const TeacherDashboard = () => {
-  const { user, signOut, setUserRole } = useAuth();
+  const { user, signOut } = useAuth();
   const navigate = useNavigate();
-
-  const handleSwitchRole = () => {
-    setUserRole(null);
-    navigate('/role-select');
-  };
+  const [viewMode, setViewMode] = useState<ViewMode>('hub');
   const [entries, setEntries] = useState<TeacherEntry[]>([]);
   const [facultyName, setFacultyName] = useState('');
   const [loading, setLoading] = useState(true);
@@ -43,23 +42,16 @@ const TeacherDashboard = () => {
 
   useEffect(() => {
     if (!user) return;
-
     const fetchTeacherSchedule = async () => {
-      // Find faculty record linked to this user
       const { data: faculty } = await supabase
         .from('faculty')
         .select('id, name')
         .eq('user_id', user.id)
         .maybeSingle();
 
-      if (!faculty) {
-        setLoading(false);
-        return;
-      }
-
+      if (!faculty) { setLoading(false); return; }
       setFacultyName(faculty.name);
 
-      // Fetch all timetable entries for this faculty
       const { data } = await supabase
         .from('timetable_entries')
         .select(`
@@ -72,19 +64,14 @@ const TeacherDashboard = () => {
 
       if (data) {
         const mapped = data.map((e: any) => ({
-          id: e.id,
-          day: e.day,
-          start_time: e.start_time,
-          end_time: e.end_time,
-          subject: e.subjects,
-          room: e.rooms,
+          id: e.id, day: e.day, start_time: e.start_time, end_time: e.end_time,
+          subject: e.subjects, room: e.rooms,
           section: { name: e.sections?.name, branch: e.sections?.branches },
         }));
         setEntries(mapped);
       }
       setLoading(false);
     };
-
     fetchTeacherSchedule();
   }, [user]);
 
@@ -93,6 +80,62 @@ const TeacherDashboard = () => {
 
   const getColor = (colorIndex: number) => SUBJECT_COLORS[colorIndex % SUBJECT_COLORS.length];
 
+  // Hub view - choose Edit or View
+  if (viewMode === 'hub') {
+    return (
+      <div className="min-h-screen bg-background">
+        <header className="bg-card border-b border-border px-6 py-5">
+          <div className="max-w-5xl mx-auto flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center">
+              <CalendarClock className="w-5 h-5 text-primary-foreground" />
+            </div>
+            <div className="flex-1">
+              <h1 className="font-display font-bold text-lg text-foreground">Timetable Manager</h1>
+              <p className="text-xs text-muted-foreground">Teacher Dashboard</p>
+            </div>
+            <Button variant="outline" size="sm" onClick={signOut}>
+              <LogOut className="w-4 h-4 mr-1.5" /> Sign Out
+            </Button>
+          </div>
+        </header>
+
+        <main className="max-w-5xl mx-auto px-6 py-10">
+          <h2 className="text-2xl font-display font-bold text-foreground mb-2">Welcome, Teacher! 👩‍🏫</h2>
+          <p className="text-muted-foreground mb-8">What would you like to do?</p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 max-w-2xl">
+            <button
+              onClick={() => navigate('/dashboard')}
+              className="bg-card rounded-xl p-8 card-shadow hover:card-hover-shadow transition-all duration-200 text-left flex flex-col items-center gap-4 border border-border hover:border-primary/30 group"
+            >
+              <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center group-hover:scale-110 transition-transform">
+                <Edit className="w-8 h-8 text-primary" />
+              </div>
+              <div className="text-center">
+                <h3 className="text-lg font-bold text-foreground font-display">Edit Timetable</h3>
+                <p className="text-sm text-muted-foreground mt-1">Manage faculty, subjects, rooms & generate timetables</p>
+              </div>
+            </button>
+
+            <button
+              onClick={() => setViewMode('schedule')}
+              className="bg-card rounded-xl p-8 card-shadow hover:card-hover-shadow transition-all duration-200 text-left flex flex-col items-center gap-4 border border-border hover:border-primary/30 group"
+            >
+              <div className="w-16 h-16 rounded-2xl bg-secondary/10 flex items-center justify-center group-hover:scale-110 transition-transform">
+                <Eye className="w-8 h-8 text-secondary" />
+              </div>
+              <div className="text-center">
+                <h3 className="text-lg font-bold text-foreground font-display">View My Schedule</h3>
+                <p className="text-sm text-muted-foreground mt-1">See your assigned classes across branches</p>
+              </div>
+            </button>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  // Schedule view
   if (loading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -106,11 +149,11 @@ const TeacherDashboard = () => {
       <div className="max-w-6xl mx-auto">
         <div className="flex items-center justify-between mb-6">
           <PageHeader
-            title={`My Schedule`}
+            title="My Schedule"
             subtitle={facultyName ? `${facultyName} — ${entries.length} classes` : 'No faculty record linked'}
+            backTo="/teacher"
           />
           <div className="flex gap-2">
-            <Button variant="outline" onClick={handleSwitchRole}>Switch Role</Button>
             <Button variant="outline" onClick={signOut}>Sign Out</Button>
           </div>
         </div>
@@ -120,8 +163,8 @@ const TeacherDashboard = () => {
             <p className="text-4xl mb-4">👩‍🏫</p>
             <p className="text-muted-foreground">
               {facultyName
-                ? 'No classes scheduled yet. Ask your admin to generate the timetable.'
-                : 'Your account is not linked to any faculty record. Contact the admin.'}
+                ? 'No classes scheduled yet. Generate the timetable first from Edit mode.'
+                : 'Your account is not linked to any faculty record. Link it from Edit > Faculty page.'}
             </p>
           </div>
         ) : (
@@ -144,7 +187,6 @@ const TeacherDashboard = () => {
                     {slotDefs.map((slot, i) => {
                       const entry = getEntry(day, slot.start);
                       if (!entry) return <td key={i} className="p-2"><div className="h-16" /></td>;
-
                       const color = getColor(entry.subject.color_index);
                       return (
                         <td key={i} className="p-2">

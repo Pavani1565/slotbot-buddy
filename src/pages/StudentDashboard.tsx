@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
+import { LogOut } from 'lucide-react';
 
 const SUBJECT_COLORS = [
   { bg: 'hsl(220, 72%, 50%, 0.12)', border: 'hsl(220, 72%, 50%, 0.35)', text: 'hsl(220, 72%, 40%)' },
@@ -17,13 +17,7 @@ const SUBJECT_COLORS = [
 ];
 
 const StudentDashboard = () => {
-  const { signOut, setUserRole } = useAuth();
-  const navigate = useNavigate();
-
-  const handleSwitchRole = () => {
-    setUserRole(null);
-    navigate('/role-select');
-  };
+  const { signOut } = useAuth();
   const [branches, setBranches] = useState<{ id: string; name: string; code: string }[]>([]);
   const [sections, setSections] = useState<{ id: string; name: string }[]>([]);
   const [selectedBranch, setSelectedBranch] = useState('');
@@ -76,10 +70,9 @@ const StudentDashboard = () => {
       <div className="max-w-6xl mx-auto">
         <div className="flex items-center justify-between mb-6">
           <PageHeader title="My Class Timetable" subtitle="Select your branch and section" />
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={handleSwitchRole}>Switch Role</Button>
-            <Button variant="outline" onClick={signOut}>Sign Out</Button>
-          </div>
+          <Button variant="outline" size="sm" onClick={signOut}>
+            <LogOut className="w-4 h-4 mr-1.5" /> Sign Out
+          </Button>
         </div>
 
         <div className="bg-card rounded-xl p-4 card-shadow mb-4 flex flex-wrap gap-4 items-end">
@@ -138,7 +131,6 @@ const StudentDashboard = () => {
                     {slotDefs.map((slot, i) => {
                       const entry = getEntry(day, slot.start);
                       if (!entry) return <td key={i} className="p-2"><div className="h-16" /></td>;
-
                       const color = getColor(entry.subjects?.color_index ?? 0);
                       return (
                         <td key={i} className="p-2">

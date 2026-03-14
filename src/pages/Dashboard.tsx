@@ -1,16 +1,11 @@
-import { Users, BookOpen, Building, FlaskConical, CalendarClock, UserX, Table, Settings, ArrowLeftRight, LogOut } from 'lucide-react';
+import { Users, BookOpen, Building, FlaskConical, CalendarClock, UserX, Table, Settings, ArrowLeft, LogOut } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import DashboardCard from '@/components/DashboardCard';
 
 const Dashboard = () => {
-  const { signOut, setUserRole } = useAuth();
+  const { signOut } = useAuth();
   const navigate = useNavigate();
-
-  const handleSwitchRole = () => {
-    setUserRole(null);
-    navigate('/role-select');
-  };
 
   const cards = [
     { title: 'School Settings', description: 'Days, hours & breaks', icon: Settings, to: '/settings', color: 'bg-muted' },
@@ -34,8 +29,8 @@ const Dashboard = () => {
             <h1 className="font-display font-bold text-lg text-foreground">Timetable Manager</h1>
             <p className="text-xs text-muted-foreground">Dynamic Class & Lab Slotting System</p>
           </div>
-          <button onClick={handleSwitchRole} className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors px-3 py-1.5 rounded-lg hover:bg-muted">
-            <ArrowLeftRight className="w-4 h-4" /> Switch Role
+          <button onClick={() => navigate('/teacher')} className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors px-3 py-1.5 rounded-lg hover:bg-muted">
+            <ArrowLeft className="w-4 h-4" /> Back
           </button>
           <button onClick={signOut} className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors px-3 py-1.5 rounded-lg hover:bg-muted">
             <LogOut className="w-4 h-4" /> Sign Out
@@ -44,7 +39,7 @@ const Dashboard = () => {
       </header>
 
       <main className="max-w-5xl mx-auto px-6 py-10">
-        <h2 className="text-2xl font-display font-bold text-foreground mb-2">Dashboard</h2>
+        <h2 className="text-2xl font-display font-bold text-foreground mb-2">Edit Timetable</h2>
         <p className="text-muted-foreground mb-8">Select a module to get started</p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">

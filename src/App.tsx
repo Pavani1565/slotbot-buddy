@@ -34,7 +34,7 @@ const App = () => (
             <Route path="/auth" element={<AuthPage />} />
             <Route path="/role-select" element={<RoleSelectPage />} />
 
-            {/* Admin routes */}
+            {/* Admin/Teacher edit routes */}
             <Route path="/dashboard" element={<ProtectedRoute allowedRoles={['admin']}><Dashboard /></ProtectedRoute>} />
             <Route path="/settings" element={<ProtectedRoute allowedRoles={['admin']}><SettingsPage /></ProtectedRoute>} />
             <Route path="/faculty" element={<ProtectedRoute allowedRoles={['admin']}><FacultyPage /></ProtectedRoute>} />
@@ -45,8 +45,8 @@ const App = () => (
             <Route path="/absence" element={<ProtectedRoute allowedRoles={['admin']}><AbsencePage /></ProtectedRoute>} />
             <Route path="/timetable" element={<ProtectedRoute allowedRoles={['admin']}><TimetablePage /></ProtectedRoute>} />
 
-            {/* Teacher route */}
-            <Route path="/teacher" element={<ProtectedRoute allowedRoles={['teacher']}><TeacherDashboard /></ProtectedRoute>} />
+            {/* Teacher hub */}
+            <Route path="/teacher" element={<ProtectedRoute allowedRoles={['admin', 'teacher']}><TeacherDashboard /></ProtectedRoute>} />
 
             {/* Student route */}
             <Route path="/student" element={<ProtectedRoute allowedRoles={['student']}><StudentDashboard /></ProtectedRoute>} />
