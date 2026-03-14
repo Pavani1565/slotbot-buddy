@@ -151,9 +151,9 @@ const TeacherDashboard = () => {
           <PageHeader
             title="My Schedule"
             subtitle={facultyName ? `${facultyName} — ${entries.length} classes` : 'No faculty record linked'}
-            backTo="/teacher"
           />
           <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setViewMode('hub')}>Back</Button>
             <Button variant="outline" onClick={signOut}>Sign Out</Button>
           </div>
         </div>
