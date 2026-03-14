@@ -15,9 +15,13 @@ export const ProtectedRoute = ({ children, allowedRoles }: { children: ReactNode
 
   if (!user) return <Navigate to="/auth" replace />;
   if (!role) return <Navigate to="/role-select" replace />;
-  if (allowedRoles && !allowedRoles.includes(role)) {
-    // Redirect to their appropriate dashboard
-    if (role === 'admin') return <Navigate to="/dashboard" replace />;
+  
+  // Teacher can access admin routes too (for edit mode)
+  const effectiveRoles = allowedRoles?.includes('admin') 
+    ? [...allowedRoles, 'teacher'] 
+    : allowedRoles;
+    
+  if (effectiveRoles && !effectiveRoles.includes(role)) {
     if (role === 'teacher') return <Navigate to="/teacher" replace />;
     return <Navigate to="/student" replace />;
   }

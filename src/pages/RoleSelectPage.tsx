@@ -7,8 +7,7 @@ import { useToast } from '@/hooks/use-toast';
 type AppRole = 'admin' | 'teacher' | 'student';
 
 const roles: { role: AppRole; icon: string; title: string; desc: string }[] = [
-  { role: 'admin', icon: '👨‍💼', title: 'Admin', desc: 'Manage all timetables, branches & faculty' },
-  { role: 'teacher', icon: '👩‍🏫', title: 'Teacher', desc: 'View your assigned classes across branches' },
+  { role: 'teacher', icon: '👩‍🏫', title: 'Teacher', desc: 'Edit or view timetables across branches' },
   { role: 'student', icon: '🎓', title: 'Student', desc: 'View your class timetable' },
 ];
 
@@ -18,9 +17,15 @@ const RoleSelectPage = () => {
   const { toast } = useToast();
   const [loading, setLoading] = useState(false);
 
+  // Auto-redirect if role already exists
+  useEffect(() => {
+    if (existingRole) {
+      navigateByRole(existingRole);
+    }
+  }, [existingRole]);
+
   const navigateByRole = (role: AppRole) => {
-    if (role === 'admin') navigate('/dashboard');
-    else if (role === 'teacher') navigate('/teacher');
+    if (role === 'teacher' || role === 'admin') navigate('/teacher');
     else navigate('/student');
   };
 
@@ -40,6 +45,9 @@ const RoleSelectPage = () => {
     }
     setLoading(false);
   };
+
+  // Don't show page if already has role (will redirect)
+  if (existingRole) return null;
 
   return (
     <div className="min-h-screen bg-background flex items-center justify-center p-4">
