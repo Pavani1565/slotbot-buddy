@@ -1,9 +1,8 @@
 import { useState, useEffect } from 'react';
-import { getTimetable, getSubjects, getFaculty, getRooms, getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
-import { TimetableEntry, Subject, Faculty, Room } from '@/lib/types';
+import { supabase } from '@/integrations/supabase/client';
+import { getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
 import PageHeader from '@/components/PageHeader';
 
-// 12 distinct HSL-based color palettes for subjects (using CSS-compatible values)
 const SUBJECT_COLORS = [
   { bg: 'hsl(220, 72%, 50%, 0.12)', border: 'hsl(220, 72%, 50%, 0.35)', text: 'hsl(220, 72%, 40%)' },
   { bg: 'hsl(38, 92%, 55%, 0.12)', border: 'hsl(38, 92%, 55%, 0.35)', text: 'hsl(38, 70%, 35%)' },
@@ -19,11 +18,19 @@ const SUBJECT_COLORS = [
   { bg: 'hsl(200, 75%, 50%, 0.12)', border: 'hsl(200, 75%, 50%, 0.35)', text: 'hsl(200, 65%, 35%)' },
 ];
 
+interface Branch { id: string; name: string; code: string; }
+interface Section { id: string; name: string; branch_id: string; }
+
 const TimetablePage = () => {
-  const [entries, setEntries] = useState<TimetableEntry[]>([]);
-  const [subjects, setSubjects] = useState<Map<string, Subject>>(new Map());
-  const [facultyMap, setFacultyMap] = useState<Map<string, Faculty>>(new Map());
-  const [roomMap, setRoomMap] = useState<Map<string, Room>>(new Map());
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [sections, setSections] = useState<Section[]>([]);
+  const [selectedBranch, setSelectedBranch] = useState('');
+  const [selectedSection, setSelectedSection] = useState('');
+
+  const [entries, setEntries] = useState<any[]>([]);
+  const [subjects, setSubjects] = useState<Map<string, any>>(new Map());
+  const [facultyMap, setFacultyMap] = useState<Map<string, any>>(new Map());
+  const [roomMap, setRoomMap] = useState<Map<string, any>>(new Map());
   const [subjectColorMap, setSubjectColorMap] = useState<Map<string, number>>(new Map());
 
   const config = getSchoolConfig();
@@ -31,47 +38,80 @@ const TimetablePage = () => {
   const slotDefs = generateSlotsFromConfig(config);
 
   useEffect(() => {
-    const timetableEntries = getTimetable();
-    const allSubjects = getSubjects();
-    const allFaculty = getFaculty();
-    const allRooms = getRooms();
-
-    setSubjects(new Map(allSubjects.map(s => [s.id, s])));
-    setFacultyMap(new Map(allFaculty.map(f => [f.id, f])));
-    setRoomMap(new Map(allRooms.map(r => [r.id, r])));
-
-    // Filter out entries that reference deleted entities
-    const validEntries = timetableEntries.filter(e =>
-      allSubjects.some(s => s.id === e.subjectId) &&
-      allFaculty.some(f => f.id === e.facultyId) &&
-      allRooms.some(r => r.id === e.roomId)
-    );
-    setEntries(validEntries);
-
-    // Build a stable color map: sort subject IDs to ensure consistent assignment
-    const sortedIds = allSubjects.map(s => s.id).sort();
-    const colorMap = new Map<string, number>();
-    sortedIds.forEach((id, idx) => colorMap.set(id, idx % SUBJECT_COLORS.length));
-    setSubjectColorMap(colorMap);
+    const fetchMeta = async () => {
+      const [bRes, sRes, subRes, facRes, roomRes] = await Promise.all([
+        supabase.from('branches').select('*').order('name'),
+        supabase.from('sections').select('*').order('name'),
+        supabase.from('subjects').select('*'),
+        supabase.from('faculty').select('*'),
+        supabase.from('rooms').select('*'),
+      ]);
+      if (bRes.data) setBranches(bRes.data);
+      if (sRes.data) setSections(sRes.data);
+      if (subRes.data) {
+        setSubjects(new Map(subRes.data.map(s => [s.id, s])));
+        const sorted = [...subRes.data].sort((a, b) => a.id.localeCompare(b.id));
+        const cMap = new Map<string, number>();
+        sorted.forEach((s, i) => cMap.set(s.id, i % SUBJECT_COLORS.length));
+        setSubjectColorMap(cMap);
+      }
+      if (facRes.data) setFacultyMap(new Map(facRes.data.map(f => [f.id, f])));
+      if (roomRes.data) setRoomMap(new Map(roomRes.data.map(r => [r.id, r])));
+    };
+    fetchMeta();
   }, []);
 
-  const getEntry = (day: string, slotStart: string) => {
-    return entries.find(e => e.day === day && e.startTime === slotStart);
-  };
+  useEffect(() => {
+    if (!selectedSection) { setEntries([]); return; }
+    const fetchEntries = async () => {
+      const { data } = await supabase.from('timetable_entries').select('*').eq('section_id', selectedSection);
+      setEntries(data || []);
+    };
+    fetchEntries();
+  }, [selectedSection]);
 
-  const getColor = (subjectId: string) => {
-    const idx = subjectColorMap.get(subjectId) ?? 0;
-    return SUBJECT_COLORS[idx];
-  };
+  const filteredSections = sections.filter(s => s.branch_id === selectedBranch);
+
+  const getEntry = (day: string, slotStart: string) => entries.find(e => e.day === day && e.start_time === slotStart);
+  const getColor = (subjectId: string) => SUBJECT_COLORS[subjectColorMap.get(subjectId) ?? 0];
 
   return (
     <div className="min-h-screen bg-background p-6">
       <div className="max-w-6xl mx-auto">
-        <PageHeader title="Weekly Timetable" subtitle={`${entries.length} classes scheduled`} />
+        <PageHeader title="Weekly Timetable" subtitle={`${entries.length} classes scheduled`} backTo="/dashboard" />
 
-        {entries.length === 0 ? (
+        {/* Branch/Section picker */}
+        <div className="bg-card rounded-xl p-4 card-shadow mb-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="text-sm text-muted-foreground mb-1 block">Branch</label>
+              <select value={selectedBranch}
+                onChange={e => { setSelectedBranch(e.target.value); setSelectedSection(''); }}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+                <option value="">Select branch...</option>
+                {branches.map(b => <option key={b.id} value={b.id}>{b.name} ({b.code})</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-sm text-muted-foreground mb-1 block">Section</label>
+              <select value={selectedSection}
+                onChange={e => setSelectedSection(e.target.value)}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                disabled={!selectedBranch}>
+                <option value="">Select section...</option>
+                {filteredSections.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {!selectedSection ? (
           <div className="bg-card rounded-xl p-12 card-shadow text-center">
-            <p className="text-muted-foreground">No timetable generated yet. Go to Generate Timetable first.</p>
+            <p className="text-muted-foreground">Select a branch and section to view the timetable.</p>
+          </div>
+        ) : entries.length === 0 ? (
+          <div className="bg-card rounded-xl p-12 card-shadow text-center">
+            <p className="text-muted-foreground">No timetable generated for this section yet. Go to Generate Timetable first.</p>
           </div>
         ) : (
           <>
@@ -81,10 +121,7 @@ const TimetablePage = () => {
                 const color = getColor(id);
                 return (
                   <div key={id} className="flex items-center gap-2 text-sm">
-                    <span
-                      className="w-4 h-4 rounded border"
-                      style={{ backgroundColor: color.bg, borderColor: color.border }}
-                    />
+                    <span className="w-4 h-4 rounded border" style={{ backgroundColor: color.bg, borderColor: color.border }} />
                     <span className="text-foreground font-medium">{sub.code}</span>
                     <span className="text-muted-foreground">– {sub.name}</span>
                   </div>
@@ -92,7 +129,7 @@ const TimetablePage = () => {
               })}
             </div>
 
-            {/* Timetable: Days vertical, Time horizontal */}
+            {/* Timetable grid */}
             <div className="bg-card rounded-xl card-shadow overflow-x-auto">
               <table className="w-full min-w-[700px]">
                 <thead>
@@ -108,28 +145,20 @@ const TimetablePage = () => {
                 <tbody>
                   {DAYS.map(day => (
                     <tr key={day} className="border-b border-border last:border-0">
-                      <td className="p-3 text-sm font-semibold text-foreground whitespace-nowrap">
-                        {day}
-                      </td>
+                      <td className="p-3 text-sm font-semibold text-foreground whitespace-nowrap">{day}</td>
                       {slotDefs.map((slot, i) => {
                         const entry = getEntry(day, slot.start);
                         if (!entry) return <td key={i} className="p-2"><div className="h-16" /></td>;
 
-                        const sub = subjects.get(entry.subjectId);
-                        const fac = facultyMap.get(entry.facultyId);
-                        const room = roomMap.get(entry.roomId);
-                        const color = getColor(entry.subjectId);
+                        const sub = subjects.get(entry.subject_id);
+                        const fac = facultyMap.get(entry.faculty_id);
+                        const room = roomMap.get(entry.room_id);
+                        const color = getColor(entry.subject_id);
 
                         return (
                           <td key={i} className="p-2">
-                            <div
-                              className="rounded-lg border p-2 h-16 flex flex-col justify-center"
-                              style={{
-                                backgroundColor: color.bg,
-                                borderColor: color.border,
-                                color: color.text,
-                              }}
-                            >
+                            <div className="rounded-lg border p-2 h-16 flex flex-col justify-center"
+                              style={{ backgroundColor: color.bg, borderColor: color.border, color: color.text }}>
                               <p className="font-semibold text-xs truncate">{sub?.code || '?'}</p>
                               <p className="text-[10px] opacity-75 truncate">{fac?.name || '?'}</p>
                               <p className="text-[10px] opacity-60 truncate">{room?.name || '?'}</p>
