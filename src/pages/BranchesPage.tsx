@@ -1,0 +1,238 @@
+import { useState, useEffect } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+import PageHeader from '@/components/PageHeader';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Plus, Pencil, Trash2, ChevronDown, ChevronRight, FolderPlus } from 'lucide-react';
+import { toast } from '@/hooks/use-toast';
+
+interface Branch {
+  id: string;
+  name: string;
+  code: string;
+}
+
+interface Section {
+  id: string;
+  name: string;
+  branch_id: string;
+}
+
+const BranchesPage = () => {
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [sections, setSections] = useState<Section[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // Branch form
+  const [showForm, setShowForm] = useState(false);
+  const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
+  const [branchName, setBranchName] = useState('');
+  const [branchCode, setBranchCode] = useState('');
+
+  // Section form per branch
+  const [expandedBranch, setExpandedBranch] = useState<string | null>(null);
+  const [newSectionName, setNewSectionName] = useState('');
+  const [editingSection, setEditingSection] = useState<Section | null>(null);
+  const [editSectionName, setEditSectionName] = useState('');
+
+  const fetchData = async () => {
+    setLoading(true);
+    const [branchRes, sectionRes] = await Promise.all([
+      supabase.from('branches').select('*').order('name'),
+      supabase.from('sections').select('*').order('name'),
+    ]);
+    if (branchRes.data) setBranches(branchRes.data);
+    if (sectionRes.data) setSections(sectionRes.data);
+    setLoading(false);
+  };
+
+  useEffect(() => { fetchData(); }, []);
+
+  const handleSaveBranch = async () => {
+    if (!branchName.trim() || !branchCode.trim()) {
+      toast({ title: 'Error', description: 'Name and code are required', variant: 'destructive' });
+      return;
+    }
+
+    if (editingBranch) {
+      const { error } = await supabase.from('branches').update({ name: branchName, code: branchCode }).eq('id', editingBranch.id);
+      if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+      toast({ title: 'Branch updated' });
+    } else {
+      const { error } = await supabase.from('branches').insert({ name: branchName, code: branchCode });
+      if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+      toast({ title: 'Branch created' });
+    }
+
+    setBranchName('');
+    setBranchCode('');
+    setEditingBranch(null);
+    setShowForm(false);
+    fetchData();
+  };
+
+  const handleDeleteBranch = async (id: string) => {
+    const branchSections = sections.filter(s => s.branch_id === id);
+    if (branchSections.length > 0) {
+      toast({ title: 'Cannot delete', description: 'Remove all sections in this branch first', variant: 'destructive' });
+      return;
+    }
+    const { error } = await supabase.from('branches').delete().eq('id', id);
+    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+    toast({ title: 'Branch deleted' });
+    fetchData();
+  };
+
+  const handleAddSection = async (branchId: string) => {
+    if (!newSectionName.trim()) return;
+    const { error } = await supabase.from('sections').insert({ name: newSectionName, branch_id: branchId });
+    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+    toast({ title: 'Section added' });
+    setNewSectionName('');
+    fetchData();
+  };
+
+  const handleUpdateSection = async () => {
+    if (!editingSection || !editSectionName.trim()) return;
+    const { error } = await supabase.from('sections').update({ name: editSectionName }).eq('id', editingSection.id);
+    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+    toast({ title: 'Section updated' });
+    setEditingSection(null);
+    setEditSectionName('');
+    fetchData();
+  };
+
+  const handleDeleteSection = async (id: string) => {
+    const { error } = await supabase.from('sections').delete().eq('id', id);
+    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+    toast({ title: 'Section deleted' });
+    fetchData();
+  };
+
+  const startEditBranch = (branch: Branch) => {
+    setEditingBranch(branch);
+    setBranchName(branch.name);
+    setBranchCode(branch.code);
+    setShowForm(true);
+  };
+
+  return (
+    <div className="min-h-screen bg-background p-6">
+      <div className="max-w-4xl mx-auto">
+        <PageHeader title="Branches & Classes" subtitle={`${branches.length} branches, ${sections.length} sections`} backTo="/dashboard" />
+
+        {/* Add/Edit branch form */}
+        {showForm ? (
+          <div className="bg-card rounded-xl p-6 card-shadow mb-6">
+            <h3 className="font-display font-semibold text-foreground mb-4">
+              {editingBranch ? 'Edit Branch' : 'New Branch'}
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+              <div>
+                <label className="text-sm text-muted-foreground mb-1 block">Branch Name</label>
+                <Input value={branchName} onChange={e => setBranchName(e.target.value)} placeholder="e.g. Computer Science" />
+              </div>
+              <div>
+                <label className="text-sm text-muted-foreground mb-1 block">Code</label>
+                <Input value={branchCode} onChange={e => setBranchCode(e.target.value)} placeholder="e.g. CSE" />
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <Button onClick={handleSaveBranch}>{editingBranch ? 'Update' : 'Create'}</Button>
+              <Button variant="outline" onClick={() => { setShowForm(false); setEditingBranch(null); setBranchName(''); setBranchCode(''); }}>Cancel</Button>
+            </div>
+          </div>
+        ) : (
+          <Button className="mb-6 gap-2" onClick={() => setShowForm(true)}>
+            <Plus className="w-4 h-4" /> Add Branch
+          </Button>
+        )}
+
+        {loading ? (
+          <div className="bg-card rounded-xl p-12 card-shadow text-center">
+            <p className="text-muted-foreground">Loading...</p>
+          </div>
+        ) : branches.length === 0 ? (
+          <div className="bg-card rounded-xl p-12 card-shadow text-center">
+            <p className="text-muted-foreground">No branches yet. Create one to get started.</p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {branches.map(branch => {
+              const branchSections = sections.filter(s => s.branch_id === branch.id);
+              const isExpanded = expandedBranch === branch.id;
+
+              return (
+                <div key={branch.id} className="bg-card rounded-xl card-shadow overflow-hidden">
+                  {/* Branch header */}
+                  <div className="flex items-center gap-3 p-4 cursor-pointer hover:bg-muted/50 transition-colors"
+                    onClick={() => setExpandedBranch(isExpanded ? null : branch.id)}>
+                    {isExpanded ? <ChevronDown className="w-4 h-4 text-muted-foreground" /> : <ChevronRight className="w-4 h-4 text-muted-foreground" />}
+                    <div className="flex-1">
+                      <span className="font-semibold text-foreground">{branch.name}</span>
+                      <span className="ml-2 text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded">{branch.code}</span>
+                      <span className="ml-2 text-xs text-muted-foreground">{branchSections.length} section{branchSections.length !== 1 ? 's' : ''}</span>
+                    </div>
+                    <div className="flex gap-1" onClick={e => e.stopPropagation()}>
+                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => startEditBranch(branch)}>
+                        <Pencil className="w-3.5 h-3.5" />
+                      </Button>
+                      <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => handleDeleteBranch(branch.id)}>
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Sections list */}
+                  {isExpanded && (
+                    <div className="border-t border-border px-4 py-3 bg-muted/30">
+                      {branchSections.length === 0 && (
+                        <p className="text-sm text-muted-foreground mb-3">No sections yet.</p>
+                      )}
+                      {branchSections.map(section => (
+                        <div key={section.id} className="flex items-center gap-2 py-1.5">
+                          {editingSection?.id === section.id ? (
+                            <>
+                              <Input value={editSectionName} onChange={e => setEditSectionName(e.target.value)} className="h-8 text-sm flex-1" />
+                              <Button size="sm" variant="outline" className="h-8" onClick={handleUpdateSection}>Save</Button>
+                              <Button size="sm" variant="ghost" className="h-8" onClick={() => setEditingSection(null)}>Cancel</Button>
+                            </>
+                          ) : (
+                            <>
+                              <span className="text-sm text-foreground flex-1 pl-2">{section.name}</span>
+                              <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => { setEditingSection(section); setEditSectionName(section.name); }}>
+                                <Pencil className="w-3 h-3" />
+                              </Button>
+                              <Button variant="ghost" size="icon" className="h-7 w-7 text-destructive" onClick={() => handleDeleteSection(section.id)}>
+                                <Trash2 className="w-3 h-3" />
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      ))}
+
+                      {/* Add section inline */}
+                      <div className="flex items-center gap-2 mt-2 pt-2 border-t border-border">
+                        <FolderPlus className="w-4 h-4 text-muted-foreground" />
+                        <Input
+                          value={newSectionName}
+                          onChange={e => setNewSectionName(e.target.value)}
+                          placeholder="New section name (e.g. Section A)"
+                          className="h-8 text-sm flex-1"
+                          onKeyDown={e => { if (e.key === 'Enter') handleAddSection(branch.id); }}
+                        />
+                        <Button size="sm" variant="outline" className="h-8" onClick={() => handleAddSection(branch.id)}>Add</Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default BranchesPage;
