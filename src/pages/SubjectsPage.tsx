@@ -1,32 +1,56 @@
 import { useState, useEffect } from 'react';
-import { getSubjects, addSubject, deleteSubject, uid } from '@/lib/store';
-import { Subject } from '@/lib/types';
+import { supabase } from '@/integrations/supabase/client';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Trash2, Plus } from 'lucide-react';
+import { toast } from '@/hooks/use-toast';
+
+interface Subject {
+  id: string;
+  name: string;
+  code: string;
+  type: string;
+  hours_per_week: number;
+}
 
 const SubjectsPage = () => {
-  const [subjects, setList] = useState<Subject[]>([]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [type, setType] = useState<'theory' | 'lab'>('theory');
   const [hours, setHours] = useState('3');
 
-  const reload = () => setList(getSubjects());
-  useEffect(reload, []);
+  const fetchSubjects = async () => {
+    const { data } = await supabase.from('subjects').select('*').order('name');
+    if (data) setSubjects(data);
+  };
 
-  const handleAdd = () => {
+  useEffect(() => { fetchSubjects(); }, []);
+
+  const handleAdd = async () => {
     if (!name.trim() || !code.trim()) return;
-    addSubject({ id: uid(), name: name.trim(), code: code.trim(), type, hoursPerWeek: parseInt(hours) || 3 });
+    const { error } = await supabase.from('subjects').insert({
+      name: name.trim(),
+      code: code.trim(),
+      type,
+      hours_per_week: parseInt(hours) || 3,
+    });
+    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
     setName(''); setCode(''); setType('theory'); setHours('3');
-    reload();
+    fetchSubjects();
+  };
+
+  const handleDelete = async (id: string) => {
+    const { error } = await supabase.from('subjects').delete().eq('id', id);
+    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+    fetchSubjects();
   };
 
   return (
     <div className="min-h-screen bg-background p-6">
       <div className="max-w-3xl mx-auto">
-        <PageHeader title="Subject Management" subtitle="Define courses and lab subjects" />
+        <PageHeader title="Subject Management" subtitle="Define courses and lab subjects" backTo="/dashboard" />
 
         <div className="bg-card rounded-xl p-6 card-shadow mb-6">
           <h3 className="font-display font-semibold text-foreground mb-4">Add Subject</h3>
@@ -47,9 +71,9 @@ const SubjectsPage = () => {
             <div key={s.id} className="bg-card rounded-xl p-4 card-shadow flex items-center justify-between">
               <div>
                 <p className="font-semibold text-card-foreground">{s.name} <span className="text-muted-foreground text-sm">({s.code})</span></p>
-                <p className="text-sm text-muted-foreground">{s.type} • {s.hoursPerWeek} hrs/week</p>
+                <p className="text-sm text-muted-foreground">{s.type} • {s.hours_per_week} hrs/week</p>
               </div>
-              <button onClick={() => { deleteSubject(s.id); reload(); }} className="text-destructive hover:text-destructive/80"><Trash2 className="w-4 h-4" /></button>
+              <button onClick={() => handleDelete(s.id)} className="text-destructive hover:text-destructive/80"><Trash2 className="w-4 h-4" /></button>
             </div>
           ))}
           {subjects.length === 0 && <p className="text-muted-foreground text-center py-8">No subjects added yet.</p>}
