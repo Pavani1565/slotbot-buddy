@@ -62,6 +62,39 @@ export type Database = {
         }
         Relationships: []
       }
+      faculty_subjects: {
+        Row: {
+          faculty_id: string
+          id: string
+          subject_id: string
+        }
+        Insert: {
+          faculty_id: string
+          id?: string
+          subject_id: string
+        }
+        Update: {
+          faculty_id?: string
+          id?: string
+          subject_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "faculty_subjects_faculty_id_fkey"
+            columns: ["faculty_id"]
+            isOneToOne: false
+            referencedRelation: "faculty"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "faculty_subjects_subject_id_fkey"
+            columns: ["subject_id"]
+            isOneToOne: false
+            referencedRelation: "subjects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           created_at: string
