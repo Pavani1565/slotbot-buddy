@@ -18,6 +18,7 @@ import TimetablePage from "./pages/TimetablePage";
 import TeacherDashboard from "./pages/TeacherDashboard";
 import StudentDashboard from "./pages/StudentDashboard";
 import SettingsPage from "./pages/SettingsPage";
+import BranchesPage from "./pages/BranchesPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
