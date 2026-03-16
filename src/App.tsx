@@ -42,6 +42,7 @@ const App = () => (
             <Route path="/subjects" element={<ProtectedRoute allowedRoles={['admin']}><SubjectsPage /></ProtectedRoute>} />
             <Route path="/classrooms" element={<ProtectedRoute allowedRoles={['admin']}><RoomsPage roomType="classroom" /></ProtectedRoute>} />
             <Route path="/labs" element={<ProtectedRoute allowedRoles={['admin']}><RoomsPage roomType="lab" /></ProtectedRoute>} />
+            <Route path="/branches" element={<ProtectedRoute allowedRoles={['admin']}><BranchesPage /></ProtectedRoute>} />
             <Route path="/generate" element={<ProtectedRoute allowedRoles={['admin']}><GeneratePage /></ProtectedRoute>} />
             <Route path="/absence" element={<ProtectedRoute allowedRoles={['admin']}><AbsencePage /></ProtectedRoute>} />
             <Route path="/timetable" element={<ProtectedRoute allowedRoles={['admin']}><TimetablePage /></ProtectedRoute>} />

@@ -9,6 +9,7 @@ const Dashboard = () => {
 
   const cards = [
     { title: 'School Settings', description: 'Days, hours & breaks', icon: Settings, to: '/settings', color: 'bg-muted' },
+    { title: 'Branches & Classes', description: 'Manage branches & sections', icon: GitBranch, to: '/branches', color: 'bg-primary' },
     { title: 'Add Faculty', description: 'Manage faculty members', icon: Users, to: '/faculty', color: 'bg-primary' },
     { title: 'Add Subjects', description: 'Define courses & labs', icon: BookOpen, to: '/subjects', color: 'bg-secondary' },
     { title: 'Add Classrooms', description: 'Configure rooms', icon: Building, to: '/classrooms', color: 'bg-accent' },
