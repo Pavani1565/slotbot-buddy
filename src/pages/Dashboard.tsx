@@ -1,4 +1,4 @@
-import { Users, BookOpen, Building, FlaskConical, CalendarClock, UserX, Table, Settings, ArrowLeft, LogOut } from 'lucide-react';
+import { Users, BookOpen, Building, FlaskConical, CalendarClock, UserX, Table, Settings, ArrowLeft, LogOut, GitBranch } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import DashboardCard from '@/components/DashboardCard';
