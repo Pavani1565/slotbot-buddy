@@ -14,6 +14,54 @@ export type Database = {
   }
   public: {
     Tables: {
+      absences: {
+        Row: {
+          absence_date: string
+          action: string
+          created_at: string
+          details: string | null
+          faculty_id: string
+          id: string
+          resolved: boolean
+          substitute_faculty_id: string | null
+        }
+        Insert: {
+          absence_date: string
+          action?: string
+          created_at?: string
+          details?: string | null
+          faculty_id: string
+          id?: string
+          resolved?: boolean
+          substitute_faculty_id?: string | null
+        }
+        Update: {
+          absence_date?: string
+          action?: string
+          created_at?: string
+          details?: string | null
+          faculty_id?: string
+          id?: string
+          resolved?: boolean
+          substitute_faculty_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "absences_faculty_id_fkey"
+            columns: ["faculty_id"]
+            isOneToOne: false
+            referencedRelation: "faculty"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "absences_substitute_faculty_id_fkey"
+            columns: ["substitute_faculty_id"]
+            isOneToOne: false
+            referencedRelation: "faculty"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       branches: {
         Row: {
           code: string
@@ -61,6 +109,68 @@ export type Database = {
           user_id?: string | null
         }
         Relationships: []
+      }
+      faculty_availability: {
+        Row: {
+          day: string
+          faculty_id: string
+          id: string
+          start_time: string
+        }
+        Insert: {
+          day: string
+          faculty_id: string
+          id?: string
+          start_time: string
+        }
+        Update: {
+          day?: string
+          faculty_id?: string
+          id?: string
+          start_time?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "faculty_availability_faculty_id_fkey"
+            columns: ["faculty_id"]
+            isOneToOne: false
+            referencedRelation: "faculty"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      faculty_sections: {
+        Row: {
+          faculty_id: string
+          id: string
+          section_id: string
+        }
+        Insert: {
+          faculty_id: string
+          id?: string
+          section_id: string
+        }
+        Update: {
+          faculty_id?: string
+          id?: string
+          section_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "faculty_sections_faculty_id_fkey"
+            columns: ["faculty_id"]
+            isOneToOne: false
+            referencedRelation: "faculty"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "faculty_sections_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "sections"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       faculty_subjects: {
         Row: {
@@ -211,6 +321,7 @@ export type Database = {
           created_at: string
           hours_per_week: number
           id: string
+          linked_subject_id: string | null
           name: string
           type: string
         }
@@ -220,6 +331,7 @@ export type Database = {
           created_at?: string
           hours_per_week?: number
           id?: string
+          linked_subject_id?: string | null
           name: string
           type?: string
         }
@@ -229,10 +341,69 @@ export type Database = {
           created_at?: string
           hours_per_week?: number
           id?: string
+          linked_subject_id?: string | null
           name?: string
           type?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "subjects_linked_subject_id_fkey"
+            columns: ["linked_subject_id"]
+            isOneToOne: false
+            referencedRelation: "subjects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      timetable_backup: {
+        Row: {
+          absence_id: string | null
+          created_at: string
+          day: string
+          end_time: string
+          faculty_id: string
+          id: string
+          original_entry_id: string
+          room_id: string
+          section_id: string
+          start_time: string
+          subject_id: string
+        }
+        Insert: {
+          absence_id?: string | null
+          created_at?: string
+          day: string
+          end_time: string
+          faculty_id: string
+          id?: string
+          original_entry_id: string
+          room_id: string
+          section_id: string
+          start_time: string
+          subject_id: string
+        }
+        Update: {
+          absence_id?: string | null
+          created_at?: string
+          day?: string
+          end_time?: string
+          faculty_id?: string
+          id?: string
+          original_entry_id?: string
+          room_id?: string
+          section_id?: string
+          start_time?: string
+          subject_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "timetable_backup_absence_id_fkey"
+            columns: ["absence_id"]
+            isOneToOne: false
+            referencedRelation: "absences"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       timetable_entries: {
         Row: {
