@@ -7,42 +7,54 @@ import { Input } from '@/components/ui/input';
 import { Trash2, Plus, Edit2, Check, X } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
 
-interface FacultyRow {
-  id: string;
-  name: string;
-  department: string;
-  available_days: string[];
-}
-
-interface SubjectRow {
-  id: string;
-  name: string;
-  code: string;
-}
+interface FacultyRow { id: string; name: string; department: string; available_days: string[]; }
+interface SubjectRow { id: string; name: string; code: string; }
+interface BranchRow { id: string; name: string; code: string; }
+interface SectionRow { id: string; name: string; branch_id: string; }
 
 const FacultyPage = () => {
   const config = getSchoolConfig();
   const DAYS = config.workingDays;
+  const slotDefs = generateSlotsFromConfig(config);
 
   const [faculty, setFaculty] = useState<FacultyRow[]>([]);
   const [subjects, setSubjects] = useState<SubjectRow[]>([]);
+  const [branches, setBranches] = useState<BranchRow[]>([]);
+  const [sections, setSections] = useState<SectionRow[]>([]);
   const [facultySubjects, setFacultySubjects] = useState<Record<string, string[]>>({});
+  const [facultySections, setFacultySections] = useState<Record<string, string[]>>({});
+  const [facultyAvailability, setFacultyAvailability] = useState<Record<string, Record<string, string[]>>>({});
+
+  // Add form
   const [name, setName] = useState('');
   const [dept, setDept] = useState('');
   const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
   const [selectedDays, setSelectedDays] = useState<string[]>([...DAYS]);
+  const [selectedSections, setSelectedSections] = useState<string[]>([]);
+  const [selectedSlots, setSelectedSlots] = useState<Record<string, string[]>>({});
+
+  // Edit state
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editSubjects, setEditSubjects] = useState<string[]>([]);
   const [editDays, setEditDays] = useState<string[]>([]);
+  const [editSections, setEditSections] = useState<string[]>([]);
+  const [editSlots, setEditSlots] = useState<Record<string, string[]>>({});
 
   const fetchData = async () => {
-    const [facRes, subRes, fsRes] = await Promise.all([
+    const [facRes, subRes, fsRes, brRes, secRes, fSecRes, faRes] = await Promise.all([
       supabase.from('faculty').select('*').order('name'),
       supabase.from('subjects').select('id, name, code').order('name'),
       supabase.from('faculty_subjects').select('*'),
+      supabase.from('branches').select('*').order('name'),
+      supabase.from('sections').select('*').order('name'),
+      supabase.from('faculty_sections').select('*'),
+      supabase.from('faculty_availability').select('*'),
     ]);
     if (facRes.data) setFaculty(facRes.data);
     if (subRes.data) setSubjects(subRes.data);
+    if (brRes.data) setBranches(brRes.data);
+    if (secRes.data) setSections(secRes.data);
+
     if (fsRes.data) {
       const map: Record<string, string[]> = {};
       fsRes.data.forEach((fs: any) => {
@@ -51,6 +63,25 @@ const FacultyPage = () => {
       });
       setFacultySubjects(map);
     }
+
+    if (fSecRes.data) {
+      const map: Record<string, string[]> = {};
+      (fSecRes.data as any[]).forEach((fs: any) => {
+        if (!map[fs.faculty_id]) map[fs.faculty_id] = [];
+        map[fs.faculty_id].push(fs.section_id);
+      });
+      setFacultySections(map);
+    }
+
+    if (faRes.data) {
+      const map: Record<string, Record<string, string[]>> = {};
+      (faRes.data as any[]).forEach((fa: any) => {
+        if (!map[fa.faculty_id]) map[fa.faculty_id] = {};
+        if (!map[fa.faculty_id][fa.day]) map[fa.faculty_id][fa.day] = [];
+        map[fa.faculty_id][fa.day].push(fa.start_time);
+      });
+      setFacultyAvailability(map);
+    }
   };
 
   useEffect(() => { fetchData(); }, []);
@@ -58,25 +89,44 @@ const FacultyPage = () => {
   const handleAdd = async () => {
     if (!name.trim()) return;
     const { data, error } = await supabase.from('faculty').insert({
-      name: name.trim(),
-      department: dept.trim(),
-      available_days: selectedDays,
+      name: name.trim(), department: dept.trim(), available_days: selectedDays,
     }).select().single();
     if (error || !data) { toast({ title: 'Error', description: error?.message, variant: 'destructive' }); return; }
 
-    // Insert subject assignments
+    // Subject assignments
     if (selectedSubjects.length > 0) {
       await supabase.from('faculty_subjects').insert(
         selectedSubjects.map(sid => ({ faculty_id: data.id, subject_id: sid }))
       );
     }
 
+    // Section assignments
+    if (selectedSections.length > 0) {
+      await supabase.from('faculty_sections').insert(
+        selectedSections.map(sid => ({ faculty_id: data.id, section_id: sid })) as any
+      );
+    }
+
+    // Time-slot availability
+    const availRows: any[] = [];
+    Object.entries(selectedSlots).forEach(([day, times]) => {
+      times.forEach(t => availRows.push({ faculty_id: data.id, day, start_time: t }));
+    });
+    if (availRows.length > 0) {
+      await supabase.from('faculty_availability').insert(availRows);
+    }
+
     setName(''); setDept(''); setSelectedSubjects([]); setSelectedDays([...DAYS]);
+    setSelectedSections([]); setSelectedSlots({});
     fetchData();
   };
 
   const handleDelete = async (id: string) => {
-    await supabase.from('faculty_subjects').delete().eq('faculty_id', id);
+    await Promise.all([
+      supabase.from('faculty_subjects').delete().eq('faculty_id', id),
+      supabase.from('faculty_sections').delete().eq('faculty_id', id),
+      supabase.from('faculty_availability').delete().eq('faculty_id', id),
+    ]);
     const { error } = await supabase.from('faculty').delete().eq('id', id);
     if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
     if (editingId === id) setEditingId(null);
@@ -87,33 +137,121 @@ const FacultyPage = () => {
     setEditingId(f.id);
     setEditSubjects([...(facultySubjects[f.id] || [])]);
     setEditDays([...f.available_days]);
+    setEditSections([...(facultySections[f.id] || [])]);
+    setEditSlots({ ...(facultyAvailability[f.id] || {}) });
   };
 
   const saveEdit = async (f: FacultyRow) => {
     await supabase.from('faculty').update({ available_days: editDays }).eq('id', f.id);
-    // Sync subject assignments
+
+    // Sync subjects
     await supabase.from('faculty_subjects').delete().eq('faculty_id', f.id);
     if (editSubjects.length > 0) {
       await supabase.from('faculty_subjects').insert(
         editSubjects.map(sid => ({ faculty_id: f.id, subject_id: sid }))
       );
     }
+
+    // Sync sections
+    await supabase.from('faculty_sections').delete().eq('faculty_id', f.id);
+    if (editSections.length > 0) {
+      await supabase.from('faculty_sections').insert(
+        editSections.map(sid => ({ faculty_id: f.id, section_id: sid })) as any
+      );
+    }
+
+    // Sync availability
+    await supabase.from('faculty_availability').delete().eq('faculty_id', f.id);
+    const availRows: any[] = [];
+    Object.entries(editSlots).forEach(([day, times]) => {
+      times.forEach(t => availRows.push({ faculty_id: f.id, day, start_time: t }));
+    });
+    if (availRows.length > 0) {
+      await supabase.from('faculty_availability').insert(availRows);
+    }
+
     setEditingId(null);
     fetchData();
   };
 
-  const toggleSubject = (sid: string) => {
-    setSelectedSubjects(prev => prev.includes(sid) ? prev.filter(s => s !== sid) : [...prev, sid]);
+  const toggleSlot = (slotsState: Record<string, string[]>, day: string, time: string): Record<string, string[]> => {
+    const updated = { ...slotsState };
+    if (!updated[day]) updated[day] = [];
+    if (updated[day].includes(time)) {
+      updated[day] = updated[day].filter(t => t !== time);
+      if (updated[day].length === 0) delete updated[day];
+    } else {
+      updated[day] = [...updated[day], time];
+    }
+    return updated;
   };
 
-  const toggleDay = (day: string) => {
-    setSelectedDays(prev => prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day]);
+  const getSectionLabel = (sectionId: string) => {
+    const sec = sections.find(s => s.id === sectionId);
+    if (!sec) return '?';
+    const br = branches.find(b => b.id === sec.branch_id);
+    return br ? `${br.code} - ${sec.name}` : sec.name;
   };
+
+  const ToggleChips = ({ items, selected, onToggle, labelFn }: {
+    items: { id: string }[]; selected: string[]; onToggle: (id: string) => void; labelFn: (item: any) => string;
+  }) => (
+    <div className="flex flex-wrap gap-2">
+      {items.map(item => (
+        <button key={item.id} onClick={() => onToggle(item.id)}
+          className={`px-3 py-1.5 rounded-lg text-sm transition-colors border ${
+            selected.includes(item.id)
+              ? 'bg-primary text-primary-foreground border-primary'
+              : 'bg-muted text-muted-foreground border-border hover:bg-muted/80'
+          }`}>
+          {labelFn(item)}
+        </button>
+      ))}
+    </div>
+  );
+
+  const TimeSlotGrid = ({ days, slots, onToggle }: {
+    days: string[]; slots: Record<string, string[]>; onToggle: (day: string, time: string) => void;
+  }) => (
+    <div className="overflow-x-auto">
+      <table className="text-xs">
+        <thead>
+          <tr>
+            <th className="p-1 text-left text-muted-foreground">Day</th>
+            {slotDefs.map((s, i) => (
+              <th key={i} className="p-1 text-center text-muted-foreground whitespace-nowrap">{s.start}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {days.map(day => (
+            <tr key={day}>
+              <td className="p-1 font-medium text-foreground">{day.slice(0, 3)}</td>
+              {slotDefs.map((s, i) => {
+                const active = (slots[day] || []).includes(s.start);
+                return (
+                  <td key={i} className="p-0.5">
+                    <button onClick={() => onToggle(day, s.start)}
+                      className={`w-8 h-6 rounded text-[10px] transition-colors ${
+                        active ? 'bg-accent text-accent-foreground' : 'bg-muted/50 text-muted-foreground hover:bg-muted'
+                      }`}>
+                      {active ? '✓' : ''}
+                    </button>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="text-[10px] text-muted-foreground mt-1">Click slots to mark available times. Empty = available all day.</p>
+    </div>
+  );
 
   return (
     <div className="min-h-screen bg-background p-6">
-      <div className="max-w-3xl mx-auto">
-        <PageHeader title="Faculty Management" subtitle="Add and manage faculty members" backTo="/dashboard" />
+      <div className="max-w-4xl mx-auto">
+        <PageHeader title="Faculty Management" subtitle="Add and manage faculty with assignments" backTo="/dashboard" />
 
         <div className="bg-card rounded-xl p-6 card-shadow mb-6">
           <h3 className="font-display font-semibold text-foreground mb-4">Add Faculty</h3>
@@ -125,35 +263,39 @@ const FacultyPage = () => {
           {subjects.length > 0 && (
             <div className="mb-3">
               <p className="text-sm font-medium text-foreground mb-2">Assign Subjects:</p>
-              <div className="flex flex-wrap gap-2">
-                {subjects.map(s => (
-                  <button key={s.id} onClick={() => toggleSubject(s.id)}
-                    className={`px-3 py-1.5 rounded-lg text-sm transition-colors border ${
-                      selectedSubjects.includes(s.id)
-                        ? 'bg-primary text-primary-foreground border-primary'
-                        : 'bg-muted text-muted-foreground border-border hover:bg-muted/80'
-                    }`}>
-                    {s.code} - {s.name}
-                  </button>
-                ))}
-              </div>
+              <ToggleChips items={subjects} selected={selectedSubjects}
+                onToggle={id => setSelectedSubjects(prev => prev.includes(id) ? prev.filter(s => s !== id) : [...prev, id])}
+                labelFn={(s: SubjectRow) => `${s.code} - ${s.name}`} />
             </div>
           )}
 
-          <div className="mb-4">
+          {sections.length > 0 && (
+            <div className="mb-3">
+              <p className="text-sm font-medium text-foreground mb-2">Assign Sections:</p>
+              <ToggleChips items={sections} selected={selectedSections}
+                onToggle={id => setSelectedSections(prev => prev.includes(id) ? prev.filter(s => s !== id) : [...prev, id])}
+                labelFn={(s: SectionRow) => getSectionLabel(s.id)} />
+            </div>
+          )}
+
+          <div className="mb-3">
             <p className="text-sm font-medium text-foreground mb-2">Available Days:</p>
             <div className="flex flex-wrap gap-2">
               {DAYS.map(day => (
-                <button key={day} onClick={() => toggleDay(day)}
+                <button key={day} onClick={() => setSelectedDays(prev => prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day])}
                   className={`px-3 py-1.5 rounded-lg text-sm transition-colors border ${
-                    selectedDays.includes(day)
-                      ? 'bg-accent text-accent-foreground border-accent'
-                      : 'bg-muted text-muted-foreground border-border hover:bg-muted/80'
+                    selectedDays.includes(day) ? 'bg-accent text-accent-foreground border-accent' : 'bg-muted text-muted-foreground border-border hover:bg-muted/80'
                   }`}>
                   {day.slice(0, 3)}
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="mb-4">
+            <p className="text-sm font-medium text-foreground mb-2">Available Time Slots (optional):</p>
+            <TimeSlotGrid days={selectedDays} slots={selectedSlots}
+              onToggle={(day, time) => setSelectedSlots(prev => toggleSlot(prev, day, time))} />
           </div>
 
           <Button onClick={handleAdd} className="gap-2"><Plus className="w-4 h-4" /> Add Faculty</Button>
@@ -186,11 +328,18 @@ const FacultyPage = () => {
                     <span className="font-medium">Subjects:</span>{' '}
                     {(facultySubjects[f.id] || []).length > 0
                       ? (facultySubjects[f.id] || []).map(sid => subjects.find(s => s.id === sid)?.code).filter(Boolean).join(', ')
-                      : 'None assigned'}
+                      : 'None'}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    <span className="font-medium">Sections:</span>{' '}
+                    {(facultySections[f.id] || []).length > 0
+                      ? (facultySections[f.id] || []).map(sid => getSectionLabel(sid)).join(', ')
+                      : 'All'}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     <span className="font-medium">Available:</span>{' '}
                     {f.available_days.map(d => d.slice(0, 3)).join(', ')}
+                    {facultyAvailability[f.id] && Object.keys(facultyAvailability[f.id]).length > 0 && ' (+ time slots)'}
                   </p>
                 </div>
               )}
@@ -199,19 +348,15 @@ const FacultyPage = () => {
                 <div className="mt-3 space-y-3 border-t border-border pt-3">
                   <div>
                     <p className="text-sm font-medium text-foreground mb-2">Subjects:</p>
-                    <div className="flex flex-wrap gap-2">
-                      {subjects.map(s => (
-                        <button key={s.id}
-                          onClick={() => setEditSubjects(prev => prev.includes(s.id) ? prev.filter(x => x !== s.id) : [...prev, s.id])}
-                          className={`px-3 py-1 rounded-lg text-xs transition-colors border ${
-                            editSubjects.includes(s.id)
-                              ? 'bg-primary text-primary-foreground border-primary'
-                              : 'bg-muted text-muted-foreground border-border'
-                          }`}>
-                          {s.code} - {s.name}
-                        </button>
-                      ))}
-                    </div>
+                    <ToggleChips items={subjects} selected={editSubjects}
+                      onToggle={id => setEditSubjects(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])}
+                      labelFn={(s: SubjectRow) => `${s.code} - ${s.name}`} />
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium text-foreground mb-2">Sections:</p>
+                    <ToggleChips items={sections} selected={editSections}
+                      onToggle={id => setEditSections(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])}
+                      labelFn={(s: SectionRow) => getSectionLabel(s.id)} />
                   </div>
                   <div>
                     <p className="text-sm font-medium text-foreground mb-2">Available Days:</p>
@@ -220,14 +365,17 @@ const FacultyPage = () => {
                         <button key={day}
                           onClick={() => setEditDays(prev => prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day])}
                           className={`px-2 py-0.5 rounded text-xs transition-colors border ${
-                            editDays.includes(day)
-                              ? 'bg-accent text-accent-foreground border-accent'
-                              : 'bg-muted text-muted-foreground border-border'
+                            editDays.includes(day) ? 'bg-accent text-accent-foreground border-accent' : 'bg-muted text-muted-foreground border-border'
                           }`}>
                           {day.slice(0, 3)}
                         </button>
                       ))}
                     </div>
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium text-foreground mb-2">Time Slots:</p>
+                    <TimeSlotGrid days={editDays} slots={editSlots}
+                      onToggle={(day, time) => setEditSlots(prev => toggleSlot(prev, day, time))} />
                   </div>
                 </div>
               )}
