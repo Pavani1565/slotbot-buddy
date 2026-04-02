@@ -364,10 +364,21 @@ const FacultyPage = () => {
                       labelFn={(s: SubjectRow) => `${s.code} - ${s.name}`} />
                   </div>
                   <div>
-                    <p className="text-sm font-medium text-foreground mb-2">Sections:</p>
-                    <ToggleChips items={sections} selected={editSections}
-                      onToggle={id => setEditSections(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])}
-                      labelFn={(s: SectionRow) => getSectionLabel(s.id)} />
+                    <p className="text-sm font-medium text-foreground mb-2">Sections (Branch → Class):</p>
+                    <div className="space-y-2">
+                      {branches.map(branch => {
+                        const branchSections = sections.filter(s => s.branch_id === branch.id);
+                        if (branchSections.length === 0) return null;
+                        return (
+                          <div key={branch.id}>
+                            <p className="text-xs font-semibold text-muted-foreground mb-1">{branch.name} ({branch.code})</p>
+                            <ToggleChips items={branchSections} selected={editSections}
+                              onToggle={id => setEditSections(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])}
+                              labelFn={(s: SectionRow) => s.name} />
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                   <div>
                     <p className="text-sm font-medium text-foreground mb-2">Available Days:</p>
