@@ -207,6 +207,11 @@ const TeacherDashboard = () => {
             <p className="text-muted-foreground">No faculty records available. Add faculty from Edit mode first.</p>
           </div>
         ) : entries.length === 0 ? (
+          <div className="bg-card rounded-xl p-12 card-shadow text-center">
+            <p className="text-4xl mb-4">📅</p>
+            <p className="text-muted-foreground">No classes scheduled yet. Generate the timetable first from Edit mode.</p>
+          </div>
+        ) : (
           <div className="bg-card rounded-xl card-shadow overflow-x-auto">
             <table className="w-full min-w-[700px]">
               <thead>
