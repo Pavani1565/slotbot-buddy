@@ -6,9 +6,19 @@ import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { UserX, Info, RotateCcw, History } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
+import {
+  buildFacultyAvailabilityMap,
+  buildFacultySectionMap,
+  buildFacultySubjectMap,
+  getEligibleFacultyForSection,
+  getQualifiedFaculty,
+  isFacultyAvailableAtSlot,
+  isFacultyBusyAtSlot,
+} from '@/lib/timetable-helpers';
 
 interface FacultyRow { id: string; name: string; department: string; }
 interface AbsenceRow { id: string; faculty_id: string; absence_date: string; action: string; details: string; resolved: boolean; substitute_faculty_id: string | null; }
+interface SubjectRow { id: string; linked_subject_id: string | null; }
 
 const AbsencePage = () => {
   const config = getSchoolConfig();
@@ -69,15 +79,38 @@ const AbsencePage = () => {
         section_id: e.section_id,
       }));
 
-      // Get faculty-subject assignments to find substitutes
-      const { data: allFacSubs } = await supabase.from('faculty_subjects').select('*');
-      const { data: allEntries } = await supabase.from('timetable_entries').select('*');
-      const { data: allFaculty } = await supabase.from('faculty').select('*');
+      // Get faculty assignments and availability to find substitutes
+      const [allFacSubsRes, allEntriesRes, allFacultyRes, allFacAvailRes, allFacSectionsRes, allSubjectsRes] = await Promise.all([
+        supabase.from('faculty_subjects').select('*'),
+        supabase.from('timetable_entries').select('*'),
+        supabase.from('faculty').select('*'),
+        supabase.from('faculty_availability').select('*'),
+        supabase.from('faculty_sections').select('faculty_id, section_id'),
+        supabase.from('subjects').select('id, linked_subject_id'),
+      ]);
 
-      const facSubMap: Record<string, string[]> = {};
-      (allFacSubs || []).forEach((fs: any) => {
-        if (!facSubMap[fs.faculty_id]) facSubMap[fs.faculty_id] = [];
-        facSubMap[fs.faculty_id].push(fs.subject_id);
+      const allEntries = allEntriesRes.data || [];
+      const allFaculty = (allFacultyRes.data || []) as any[];
+      const facSubMap = buildFacultySubjectMap((allFacSubsRes.data || []) as any[]);
+      const facAvailMap = buildFacultyAvailabilityMap((allFacAvailRes.data || []) as any[]);
+      const facSectionMap = buildFacultySectionMap((allFacSectionsRes.data || []) as any[]);
+      const subjects = (allSubjectsRes.data || []) as SubjectRow[];
+      const relatedSubjectMap = new Map<string, Set<string>>();
+
+      subjects.forEach((subject) => {
+        if (!relatedSubjectMap.has(subject.id)) {
+          relatedSubjectMap.set(subject.id, new Set([subject.id]));
+        }
+
+        if (subject.linked_subject_id) {
+          relatedSubjectMap.get(subject.id)?.add(subject.linked_subject_id);
+
+          if (!relatedSubjectMap.has(subject.linked_subject_id)) {
+            relatedSubjectMap.set(subject.linked_subject_id, new Set([subject.linked_subject_id]));
+          }
+
+          relatedSubjectMap.get(subject.linked_subject_id)?.add(subject.id);
+        }
       });
 
       let substitutedCount = 0;
@@ -85,17 +118,32 @@ const AbsencePage = () => {
       const details: string[] = [];
 
       for (const entry of affected) {
-        // Try to find a substitute: another faculty who teaches this subject and is free at this slot
-        const substitute = (allFaculty || []).find((f: any) => {
-          if (f.id === selectedFaculty) return false;
-          if (!(facSubMap[f.id] || []).includes(entry.subject_id)) return false;
-          // Check availability on this day
-          if (f.available_days?.length > 0 && !f.available_days.includes(entry.day)) return false;
-          // Check if free at this time
-          const busy = (allEntries || []).some((e2: any) =>
-            e2.faculty_id === f.id && e2.day === entry.day && e2.start_time === entry.start_time && e2.id !== entry.id
-          );
-          return !busy;
+        const relatedSubjectIds = Array.from(relatedSubjectMap.get(entry.subject_id) || new Set([entry.subject_id]));
+
+        const sameSectionCandidates = getEligibleFacultyForSection({
+          faculty: allFaculty,
+          facultySectionMap: facSectionMap,
+          facultySubjectMap: facSubMap,
+          sectionId: entry.section_id,
+          subjectIds: relatedSubjectIds,
+        });
+
+        const crossSectionCandidates = getQualifiedFaculty({
+          faculty: allFaculty,
+          facultySubjectMap: facSubMap,
+          subjectIds: relatedSubjectIds,
+          excludeFacultyId: selectedFaculty,
+        });
+
+        const candidatePool = [...sameSectionCandidates, ...crossSectionCandidates].filter(
+          (candidate, index, arr) => arr.findIndex((item) => item.id === candidate.id) === index
+        );
+
+        const substitute = candidatePool.find((candidate: any) => {
+          if (candidate.id === selectedFaculty) return false;
+          if (!isFacultyAvailableAtSlot(candidate, entry.day, entry.start_time, facAvailMap)) return false;
+
+          return !isFacultyBusyAtSlot(allEntries as any[], candidate.id, entry.day, entry.start_time, entry.id);
         });
 
         if (substitute) {
@@ -106,33 +154,8 @@ const AbsencePage = () => {
           substitutedCount++;
           details.push(`${entry.start_time}: ${(substitute as any).name} substitutes`);
         } else {
-          // Try rearranging: find any available faculty (even different subject) to fill the slot
-          const anyAvailable = (allFaculty || []).find((f: any) => {
-            if (f.id === selectedFaculty) return false;
-            if (f.available_days?.length > 0 && !f.available_days.includes(entry.day)) return false;
-            const busy = (allEntries || []).some((e2: any) =>
-              e2.faculty_id === f.id && e2.day === entry.day && e2.start_time === entry.start_time && e2.id !== entry.id
-            );
-            return !busy;
-          });
-
-          if (anyAvailable) {
-            // Find a subject this faculty can teach
-            const altSubjects = facSubMap[(anyAvailable as any).id] || [];
-            if (altSubjects.length > 0) {
-              await supabase.from('timetable_entries')
-                .update({ faculty_id: (anyAvailable as any).id, subject_id: altSubjects[0] })
-                .eq('id', entry.id);
-              substitutedCount++;
-              details.push(`${entry.start_time}: ${(anyAvailable as any).name} rearranged`);
-            } else {
-              freedCount++;
-              details.push(`${entry.start_time}: Free hour`);
-            }
-          } else {
-            freedCount++;
-            details.push(`${entry.start_time}: Free hour`);
-          }
+          freedCount++;
+          details.push(`${entry.start_time}: No qualified substitute available, marked as free hour`);
         }
       }
 
