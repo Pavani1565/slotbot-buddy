@@ -182,16 +182,31 @@ const TeacherDashboard = () => {
           </div>
         </div>
 
-        {entries.length === 0 ? (
+        {!facultyName && unlinkedFaculty.length > 0 ? (
+          <div className="bg-card rounded-xl p-8 card-shadow text-center">
+            <p className="text-4xl mb-4">🔗</p>
+            <p className="text-foreground font-semibold mb-2">Link Your Account</p>
+            <p className="text-muted-foreground text-sm mb-4">Select your faculty profile to view your schedule:</p>
+            <div className="grid gap-2 max-w-md mx-auto">
+              {unlinkedFaculty.map(f => (
+                <button
+                  key={f.id}
+                  disabled={linking}
+                  onClick={() => handleLinkFaculty(f.id)}
+                  className="bg-muted/50 hover:bg-primary/10 border border-border hover:border-primary/30 rounded-lg px-4 py-3 text-left transition-colors"
+                >
+                  <p className="font-medium text-foreground">{f.name}</p>
+                  <p className="text-xs text-muted-foreground">{f.department}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : !facultyName ? (
           <div className="bg-card rounded-xl p-12 card-shadow text-center">
             <p className="text-4xl mb-4">👩‍🏫</p>
-            <p className="text-muted-foreground">
-              {facultyName
-                ? 'No classes scheduled yet. Generate the timetable first from Edit mode.'
-                : 'Your account is not linked to any faculty record. Link it from Edit > Faculty page.'}
-            </p>
+            <p className="text-muted-foreground">No faculty records available. Add faculty from Edit mode first.</p>
           </div>
-        ) : (
+        ) : entries.length === 0 ? (
           <div className="bg-card rounded-xl card-shadow overflow-x-auto">
             <table className="w-full min-w-[700px]">
               <thead>
