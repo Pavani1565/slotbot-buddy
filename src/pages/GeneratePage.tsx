@@ -7,12 +7,20 @@ import { CalendarClock, AlertTriangle, CheckCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '@/hooks/use-toast';
 import { speakNotification, playAlarm } from '@/lib/notifications';
+import {
+  buildFacultyAvailabilityMap,
+  buildFacultySectionMap,
+  buildFacultySubjectMap,
+  getEligibleFacultyForSection,
+  isFacultyAvailableAtSlot,
+} from '@/lib/timetable-helpers';
 
 interface Branch { id: string; name: string; code: string; }
 interface Section { id: string; name: string; branch_id: string; }
 interface SubjectRow { id: string; name: string; code: string; type: string; hours_per_week: number; linked_subject_id: string | null; }
 interface FacultyRow { id: string; name: string; available_days: string[]; }
 interface RoomRow { id: string; name: string; type: string; capacity: number; building: string; floor: number; }
+interface FacultySectionRow { faculty_id: string; section_id: string; }
 
 type SlotDef = { start: string; end: string };
 type EntryData = { day: string; start_time: string; end_time: string; subject_id: string; faculty_id: string; room_id: string; section_id: string };
@@ -50,19 +58,21 @@ const GeneratePage = () => {
     setResult(null);
 
     try {
-      const [subRes, facRes, roomRes, fsRes, faRes] = await Promise.all([
+      const [subRes, facRes, roomRes, facultySubjectRes, facultyAvailabilityRes, facultySectionRes] = await Promise.all([
         supabase.from('subjects').select('*'),
         supabase.from('faculty').select('*'),
         supabase.from('rooms').select('*'),
         supabase.from('faculty_subjects').select('*'),
         supabase.from('faculty_availability').select('*'),
+        supabase.from('faculty_sections').select('faculty_id, section_id'),
       ]);
 
       const subjects: SubjectRow[] = (subRes.data || []) as any;
       const faculty: FacultyRow[] = facRes.data || [];
       const rooms: RoomRow[] = roomRes.data || [];
-      const facultySubjects = fsRes.data || [];
-      const facultyAvailability = faRes.data || [];
+      const facultySubjects = facultySubjectRes.data || [];
+      const facultyAvailability = facultyAvailabilityRes.data || [];
+      const facultySections: FacultySectionRow[] = (facultySectionRes.data || []) as FacultySectionRow[];
 
       if (subjects.length === 0 || faculty.length === 0 || rooms.length === 0) {
         toast({ title: 'Missing data', description: 'Add subjects, faculty and rooms first', variant: 'destructive' });
@@ -71,24 +81,25 @@ const GeneratePage = () => {
       }
 
       // Build maps
-      const facSubMap: Record<string, string[]> = {};
-      facultySubjects.forEach((fs: any) => {
-        if (!facSubMap[fs.faculty_id]) facSubMap[fs.faculty_id] = [];
-        facSubMap[fs.faculty_id].push(fs.subject_id);
-      });
-
-      // Faculty availability: faculty_id → { day → Set<start_time> }
-      const facAvailMap: Record<string, Record<string, Set<string>>> = {};
-      (facultyAvailability as any[]).forEach((fa: any) => {
-        if (!facAvailMap[fa.faculty_id]) facAvailMap[fa.faculty_id] = {};
-        if (!facAvailMap[fa.faculty_id][fa.day]) facAvailMap[fa.faculty_id][fa.day] = new Set();
-        facAvailMap[fa.faculty_id][fa.day].add(fa.start_time);
-      });
+      const facSubMap = buildFacultySubjectMap(facultySubjects as any[]);
+      const facAvailMap = buildFacultyAvailabilityMap(facultyAvailability as any[]);
+      const facSectionMap = buildFacultySectionMap(facultySections);
+      const sectionFacultyIds = facSectionMap[selectedSection] ?? new Set<string>();
 
       const config = getSchoolConfig();
       const workingDays = config.workingDays;
       const slotDefs = generateSlotsFromConfig(config);
       const conflicts: string[] = [];
+
+      if (sectionFacultyIds.size === 0) {
+        toast({
+          title: 'No faculty assigned to this section',
+          description: 'Assign faculty to the selected section first, then generate the timetable.',
+          variant: 'destructive',
+        });
+        setGenerating(false);
+        return;
+      }
 
       // Build slot grid
       type SlotKey = { day: string; start: string; end: string; index: number };
@@ -130,16 +141,18 @@ const GeneratePage = () => {
         subjectHasFirstSlot[s.id] = false;
       });
 
+      const getAssignedFaculty = (subjectIds: string[]) =>
+        getEligibleFacultyForSection({
+          faculty,
+          facultySectionMap: facSectionMap,
+          facultySubjectMap: facSubMap,
+          sectionId: selectedSection,
+          subjectIds,
+        });
+
       // Helper: check if faculty is available at a slot
       const isFacultyAvailable = (fac: FacultyRow, day: string, startTime: string): boolean => {
-        // Check day availability
-        if (fac.available_days?.length > 0 && !fac.available_days.includes(day)) return false;
-        // Check time-slot availability (if configured)
-        const avail = facAvailMap[fac.id];
-        if (avail && avail[day] && avail[day].size > 0) {
-          return avail[day].has(startTime);
-        }
-        return true; // no time restrictions configured
+        return isFacultyAvailableAtSlot(fac, day, startTime, facAvailMap);
       };
 
       // Helper: try to place an entry
@@ -179,8 +192,8 @@ const GeneratePage = () => {
       // PHASE 1: Place Games/Sports in LAST period
       // ═══════════════════════════════════════════
       for (const subject of gamesSubjects) {
-        const assignedFac = faculty.filter(f => (facSubMap[f.id] || []).includes(subject.id));
-        if (assignedFac.length === 0) { conflicts.push(`No faculty for ${subject.name}`); continue; }
+        const assignedFac = getAssignedFaculty([subject.id]);
+        if (assignedFac.length === 0) { conflicts.push(`No faculty assigned to this section for ${subject.name}`); continue; }
         const fac = assignedFac[0];
 
         for (const day of workingDays) {
@@ -198,15 +211,15 @@ const GeneratePage = () => {
       // PHASE 2: Place Lab sessions (continuous) + Pre-lab theory
       // ═══════════════════════════════════════════════════
       for (const labSub of labSubjects) {
-        const assignedFac = faculty.filter(f => (facSubMap[f.id] || []).includes(labSub.id));
-        if (assignedFac.length === 0) { conflicts.push(`No faculty for ${labSub.name}`); continue; }
+        const assignedFac = getAssignedFaculty([labSub.id]);
+        if (assignedFac.length === 0) { conflicts.push(`No faculty assigned to this section for ${labSub.name}`); continue; }
         const fac = assignedFac[0];
 
         const linkedTheoryId = labSub.linked_subject_id;
         const linkedTheory = linkedTheoryId ? subjects.find(s => s.id === linkedTheoryId) : null;
         let linkedTheoryFac: FacultyRow | null = null;
         if (linkedTheory) {
-          const ltFacs = faculty.filter(f => (facSubMap[f.id] || []).includes(linkedTheory.id));
+          const ltFacs = getAssignedFaculty([linkedTheory.id]);
           linkedTheoryFac = ltFacs.length > 0 ? ltFacs[0] : null;
         }
 
@@ -295,7 +308,7 @@ const GeneratePage = () => {
         if (subjectHasFirstSlot[subject.id]) continue;
         if ((subjectScheduledHours[subject.id] || 0) >= subject.hours_per_week) continue;
 
-        const assignedFac = faculty.filter(f => (facSubMap[f.id] || []).includes(subject.id));
+        const assignedFac = getAssignedFaculty([subject.id]);
         if (assignedFac.length === 0) continue;
         const fac = assignedFac[0];
 
@@ -322,10 +335,10 @@ const GeneratePage = () => {
       //   - No consecutive same-subject
       // ══════════════════════════════════════════════════════
       for (const subject of theorySubjects) {
-        const assignedFac = faculty.filter(f => (facSubMap[f.id] || []).includes(subject.id));
+        const assignedFac = getAssignedFaculty([subject.id]);
         if (assignedFac.length === 0) {
           if (!conflicts.some(c => c.includes(subject.name))) {
-            conflicts.push(`No faculty assigned for ${subject.name} (${subject.code})`);
+            conflicts.push(`No faculty assigned to this section for ${subject.name} (${subject.code})`);
           }
           continue;
         }
