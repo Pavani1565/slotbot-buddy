@@ -35,45 +35,69 @@ const TeacherDashboard = () => {
   const [entries, setEntries] = useState<TeacherEntry[]>([]);
   const [facultyName, setFacultyName] = useState('');
   const [loading, setLoading] = useState(true);
+  const [unlinkedFaculty, setUnlinkedFaculty] = useState<{ id: string; name: string; department: string }[]>([]);
+  const [linking, setLinking] = useState(false);
 
   const config = getSchoolConfig();
   const DAYS = config.workingDays;
   const slotDefs = generateSlotsFromConfig(config);
 
-  useEffect(() => {
+  const fetchSchedule = async () => {
     if (!user) return;
-    const fetchTeacherSchedule = async () => {
-      const { data: faculty } = await supabase
+    setLoading(true);
+
+    const { data: faculty } = await supabase
+      .from('faculty')
+      .select('id, name')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (!faculty) {
+      // Fetch unlinked faculty so teacher can self-link
+      const { data: allFaculty } = await supabase
         .from('faculty')
-        .select('id, name')
-        .eq('user_id', user.id)
-        .maybeSingle();
-
-      if (!faculty) { setLoading(false); return; }
-      setFacultyName(faculty.name);
-
-      const { data } = await supabase
-        .from('timetable_entries')
-        .select(`
-          id, day, start_time, end_time,
-          subjects:subject_id(code, name, color_index),
-          rooms:room_id(name),
-          sections:section_id(name, branches:branch_id(code))
-        `)
-        .eq('faculty_id', faculty.id);
-
-      if (data) {
-        const mapped = data.map((e: any) => ({
-          id: e.id, day: e.day, start_time: e.start_time, end_time: e.end_time,
-          subject: e.subjects, room: e.rooms,
-          section: { name: e.sections?.name, branch: e.sections?.branches },
-        }));
-        setEntries(mapped);
-      }
+        .select('id, name, department')
+        .is('user_id', null);
+      setUnlinkedFaculty(allFaculty || []);
       setLoading(false);
-    };
-    fetchTeacherSchedule();
+      return;
+    }
+
+    setFacultyName(faculty.name);
+    setUnlinkedFaculty([]);
+
+    const { data } = await supabase
+      .from('timetable_entries')
+      .select(`
+        id, day, start_time, end_time,
+        subjects:subject_id(code, name, color_index),
+        rooms:room_id(name),
+        sections:section_id(name, branches:branch_id(code))
+      `)
+      .eq('faculty_id', faculty.id);
+
+    if (data) {
+      const mapped = data.map((e: any) => ({
+        id: e.id, day: e.day, start_time: e.start_time, end_time: e.end_time,
+        subject: e.subjects, room: e.rooms,
+        section: { name: e.sections?.name, branch: e.sections?.branches },
+      }));
+      setEntries(mapped);
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchSchedule();
   }, [user]);
+
+  const handleLinkFaculty = async (facultyId: string) => {
+    if (!user) return;
+    setLinking(true);
+    await supabase.from('faculty').update({ user_id: user.id }).eq('id', facultyId);
+    await fetchSchedule();
+    setLinking(false);
+  };
 
   const getEntry = (day: string, slotStart: string) =>
     entries.find(e => e.day === day && e.start_time === slotStart);
