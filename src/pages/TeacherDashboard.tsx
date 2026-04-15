@@ -35,45 +35,69 @@ const TeacherDashboard = () => {
   const [entries, setEntries] = useState<TeacherEntry[]>([]);
   const [facultyName, setFacultyName] = useState('');
   const [loading, setLoading] = useState(true);
+  const [unlinkedFaculty, setUnlinkedFaculty] = useState<{ id: string; name: string; department: string }[]>([]);
+  const [linking, setLinking] = useState(false);
 
   const config = getSchoolConfig();
   const DAYS = config.workingDays;
   const slotDefs = generateSlotsFromConfig(config);
 
-  useEffect(() => {
+  const fetchSchedule = async () => {
     if (!user) return;
-    const fetchTeacherSchedule = async () => {
-      const { data: faculty } = await supabase
+    setLoading(true);
+
+    const { data: faculty } = await supabase
+      .from('faculty')
+      .select('id, name')
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (!faculty) {
+      // Fetch unlinked faculty so teacher can self-link
+      const { data: allFaculty } = await supabase
         .from('faculty')
-        .select('id, name')
-        .eq('user_id', user.id)
-        .maybeSingle();
-
-      if (!faculty) { setLoading(false); return; }
-      setFacultyName(faculty.name);
-
-      const { data } = await supabase
-        .from('timetable_entries')
-        .select(`
-          id, day, start_time, end_time,
-          subjects:subject_id(code, name, color_index),
-          rooms:room_id(name),
-          sections:section_id(name, branches:branch_id(code))
-        `)
-        .eq('faculty_id', faculty.id);
-
-      if (data) {
-        const mapped = data.map((e: any) => ({
-          id: e.id, day: e.day, start_time: e.start_time, end_time: e.end_time,
-          subject: e.subjects, room: e.rooms,
-          section: { name: e.sections?.name, branch: e.sections?.branches },
-        }));
-        setEntries(mapped);
-      }
+        .select('id, name, department')
+        .is('user_id', null);
+      setUnlinkedFaculty(allFaculty || []);
       setLoading(false);
-    };
-    fetchTeacherSchedule();
+      return;
+    }
+
+    setFacultyName(faculty.name);
+    setUnlinkedFaculty([]);
+
+    const { data } = await supabase
+      .from('timetable_entries')
+      .select(`
+        id, day, start_time, end_time,
+        subjects:subject_id(code, name, color_index),
+        rooms:room_id(name),
+        sections:section_id(name, branches:branch_id(code))
+      `)
+      .eq('faculty_id', faculty.id);
+
+    if (data) {
+      const mapped = data.map((e: any) => ({
+        id: e.id, day: e.day, start_time: e.start_time, end_time: e.end_time,
+        subject: e.subjects, room: e.rooms,
+        section: { name: e.sections?.name, branch: e.sections?.branches },
+      }));
+      setEntries(mapped);
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    fetchSchedule();
   }, [user]);
+
+  const handleLinkFaculty = async (facultyId: string) => {
+    if (!user) return;
+    setLinking(true);
+    await supabase.from('faculty').update({ user_id: user.id }).eq('id', facultyId);
+    await fetchSchedule();
+    setLinking(false);
+  };
 
   const getEntry = (day: string, slotStart: string) =>
     entries.find(e => e.day === day && e.start_time === slotStart);
@@ -158,14 +182,34 @@ const TeacherDashboard = () => {
           </div>
         </div>
 
-        {entries.length === 0 ? (
+        {!facultyName && unlinkedFaculty.length > 0 ? (
+          <div className="bg-card rounded-xl p-8 card-shadow text-center">
+            <p className="text-4xl mb-4">🔗</p>
+            <p className="text-foreground font-semibold mb-2">Link Your Account</p>
+            <p className="text-muted-foreground text-sm mb-4">Select your faculty profile to view your schedule:</p>
+            <div className="grid gap-2 max-w-md mx-auto">
+              {unlinkedFaculty.map(f => (
+                <button
+                  key={f.id}
+                  disabled={linking}
+                  onClick={() => handleLinkFaculty(f.id)}
+                  className="bg-muted/50 hover:bg-primary/10 border border-border hover:border-primary/30 rounded-lg px-4 py-3 text-left transition-colors"
+                >
+                  <p className="font-medium text-foreground">{f.name}</p>
+                  <p className="text-xs text-muted-foreground">{f.department}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : !facultyName ? (
           <div className="bg-card rounded-xl p-12 card-shadow text-center">
             <p className="text-4xl mb-4">👩‍🏫</p>
-            <p className="text-muted-foreground">
-              {facultyName
-                ? 'No classes scheduled yet. Generate the timetable first from Edit mode.'
-                : 'Your account is not linked to any faculty record. Link it from Edit > Faculty page.'}
-            </p>
+            <p className="text-muted-foreground">No faculty records available. Add faculty from Edit mode first.</p>
+          </div>
+        ) : entries.length === 0 ? (
+          <div className="bg-card rounded-xl p-12 card-shadow text-center">
+            <p className="text-4xl mb-4">📅</p>
+            <p className="text-muted-foreground">No classes scheduled yet. Generate the timetable first from Edit mode.</p>
           </div>
         ) : (
           <div className="bg-card rounded-xl card-shadow overflow-x-auto">
