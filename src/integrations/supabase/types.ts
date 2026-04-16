@@ -17,6 +17,7 @@ export type Database = {
       absences: {
         Row: {
           absence_date: string
+          absence_type: string
           action: string
           created_at: string
           details: string | null
@@ -27,6 +28,7 @@ export type Database = {
         }
         Insert: {
           absence_date: string
+          absence_type?: string
           action?: string
           created_at?: string
           details?: string | null
@@ -37,6 +39,7 @@ export type Database = {
         }
         Update: {
           absence_date?: string
+          absence_type?: string
           action?: string
           created_at?: string
           details?: string | null
