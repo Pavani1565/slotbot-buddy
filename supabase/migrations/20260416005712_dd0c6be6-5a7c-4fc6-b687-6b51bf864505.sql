@@ -1,0 +1,1 @@
+ALTER TABLE public.absences ADD COLUMN absence_type text NOT NULL DEFAULT 'full_day';
