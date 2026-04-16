@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
-import { getSchoolConfig } from '@/lib/store';
+import { getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
 import { speakNotification, playAlarm } from '@/lib/notifications';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
-import { UserX, Info, RotateCcw, History } from 'lucide-react';
+import { UserX, Info, RotateCcw, History, Sun, Moon, Clock } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
 import {
   buildFacultyAvailabilityMap,
@@ -17,8 +17,16 @@ import {
 } from '@/lib/timetable-helpers';
 
 interface FacultyRow { id: string; name: string; department: string; }
-interface AbsenceRow { id: string; faculty_id: string; absence_date: string; action: string; details: string; resolved: boolean; substitute_faculty_id: string | null; }
+interface AbsenceRow { id: string; faculty_id: string; absence_date: string; action: string; details: string; resolved: boolean; substitute_faculty_id: string | null; absence_type: string; }
 interface SubjectRow { id: string; linked_subject_id: string | null; }
+
+type AbsenceType = 'full_day' | 'morning' | 'afternoon';
+
+const ABSENCE_TYPE_OPTIONS: { value: AbsenceType; label: string; icon: typeof Clock }[] = [
+  { value: 'full_day', label: 'Full Day', icon: Clock },
+  { value: 'morning', label: 'Morning Only', icon: Sun },
+  { value: 'afternoon', label: 'Afternoon Only', icon: Moon },
+];
 
 const AbsencePage = () => {
   const config = getSchoolConfig();
@@ -28,6 +36,7 @@ const AbsencePage = () => {
   const [absences, setAbsences] = useState<AbsenceRow[]>([]);
   const [selectedFaculty, setSelectedFaculty] = useState('');
   const [selectedDay, setSelectedDay] = useState(DAYS[0]);
+  const [absenceType, setAbsenceType] = useState<AbsenceType>('full_day');
   const [result, setResult] = useState<{ action: string; details: string } | null>(null);
   const [processing, setProcessing] = useState(false);
 
@@ -42,6 +51,22 @@ const AbsencePage = () => {
 
   useEffect(() => { fetchData(); }, []);
 
+  /** Filter entries based on absence type (morning = first half of slots, afternoon = second half) */
+  const filterEntriesByAbsenceType = (entries: any[], type: AbsenceType) => {
+    if (type === 'full_day') return entries;
+
+    const slotDefs = generateSlotsFromConfig(config);
+    const midpoint = Math.ceil(slotDefs.length / 2);
+    const morningSlots = slotDefs.slice(0, midpoint).map(s => s.start);
+    const afternoonSlots = slotDefs.slice(midpoint).map(s => s.start);
+
+    if (type === 'morning') {
+      return entries.filter(e => morningSlots.includes(e.start_time));
+    } else {
+      return entries.filter(e => afternoonSlots.includes(e.start_time));
+    }
+  };
+
   const handleMarkAbsent = async () => {
     if (!selectedFaculty) return;
     setProcessing(true);
@@ -49,11 +74,15 @@ const AbsencePage = () => {
 
     try {
       // Find affected timetable entries for this faculty on the selected day
-      const { data: affected } = await supabase.from('timetable_entries')
+      const { data: allAffected } = await supabase.from('timetable_entries')
         .select('*').eq('faculty_id', selectedFaculty).eq('day', selectedDay);
 
+      // Filter by absence type (morning/afternoon/full)
+      const affected = filterEntriesByAbsenceType(allAffected || [], absenceType);
+
       if (!affected || affected.length === 0) {
-        const res = { action: 'free_hour', details: 'Faculty has no classes on this day.' };
+        const typeLabel = ABSENCE_TYPE_OPTIONS.find(o => o.value === absenceType)?.label || 'Full Day';
+        const res = { action: 'free_hour', details: `Faculty has no classes during ${typeLabel.toLowerCase()} on this day.` };
         setResult(res);
         await supabase.from('absences').insert({
           faculty_id: selectedFaculty,
@@ -61,6 +90,7 @@ const AbsencePage = () => {
           action: 'free_hour',
           details: res.details,
           resolved: true,
+          absence_type: absenceType,
         } as any);
         setProcessing(false);
         fetchData();
@@ -68,7 +98,7 @@ const AbsencePage = () => {
       }
 
       // Backup original entries before modifying
-      const backupRows = affected.map(e => ({
+      const backupRows = affected.map((e: any) => ({
         original_entry_id: e.id,
         day: e.day,
         start_time: e.start_time,
@@ -101,14 +131,11 @@ const AbsencePage = () => {
         if (!relatedSubjectMap.has(subject.id)) {
           relatedSubjectMap.set(subject.id, new Set([subject.id]));
         }
-
         if (subject.linked_subject_id) {
           relatedSubjectMap.get(subject.id)?.add(subject.linked_subject_id);
-
           if (!relatedSubjectMap.has(subject.linked_subject_id)) {
             relatedSubjectMap.set(subject.linked_subject_id, new Set([subject.linked_subject_id]));
           }
-
           relatedSubjectMap.get(subject.linked_subject_id)?.add(subject.id);
         }
       });
@@ -142,12 +169,10 @@ const AbsencePage = () => {
         const substitute = candidatePool.find((candidate: any) => {
           if (candidate.id === selectedFaculty) return false;
           if (!isFacultyAvailableAtSlot(candidate, entry.day, entry.start_time, facAvailMap)) return false;
-
           return !isFacultyBusyAtSlot(allEntries as any[], candidate.id, entry.day, entry.start_time, entry.id);
         });
 
         if (substitute) {
-          // Update the entry with substitute
           await supabase.from('timetable_entries')
             .update({ faculty_id: (substitute as any).id })
             .eq('id', entry.id);
@@ -159,13 +184,16 @@ const AbsencePage = () => {
         }
       }
 
+      const typeLabel = ABSENCE_TYPE_OPTIONS.find(o => o.value === absenceType)?.label || 'Full Day';
+
       // Create absence record
       const absenceData: any = {
         faculty_id: selectedFaculty,
         absence_date: new Date().toISOString().split('T')[0],
         action: substitutedCount > 0 ? 'substituted' : 'free_hour',
-        details: details.join('; '),
-        resolved: true,
+        details: `[${typeLabel}] ` + details.join('; '),
+        resolved: false,
+        absence_type: absenceType,
       };
       const { data: absenceRecord } = await supabase.from('absences').insert(absenceData).select().single();
 
@@ -180,13 +208,13 @@ const AbsencePage = () => {
         ? `${substitutedCount} class(es) substituted, ${freedCount} free hour(s)`
         : `${freedCount} class(es) marked as free hours`;
 
-      setResult({ action: substitutedCount > 0 ? 'substituted' : 'free_hour', details: actionText + '\n' + details.join('\n') });
+      setResult({ action: substitutedCount > 0 ? 'substituted' : 'free_hour', details: `${typeLabel} absence: ${actionText}\n` + details.join('\n') });
 
       // Voice notification
       playAlarm();
       setTimeout(() => {
         const facName = faculty.find(f => f.id === selectedFaculty)?.name || 'Faculty';
-        speakNotification(`Attention please. ${facName} is absent today. The timetable for ${selectedDay} has been adjusted. ${actionText}.`);
+        speakNotification(`Attention please. ${facName} is absent for ${typeLabel.toLowerCase()} on ${selectedDay}. ${actionText}.`);
       }, 1100);
 
     } catch (err: any) {
@@ -199,16 +227,18 @@ const AbsencePage = () => {
 
   const handleRestore = async (absenceId: string) => {
     try {
-      // Fetch backup entries for this absence
       const { data: backups } = await supabase.from('timetable_backup')
         .select('*').eq('absence_id', absenceId);
 
       if (!backups || backups.length === 0) {
-        toast({ title: 'No backup found', variant: 'destructive' });
+        toast({ title: 'No backup found', description: 'This absence had no timetable changes to restore.', variant: 'destructive' });
+        // Still clean up the absence record
+        await supabase.from('absences').delete().eq('id', absenceId);
+        fetchData();
         return;
       }
 
-      // Restore each entry
+      // Restore each entry to its original faculty
       for (const backup of backups as any[]) {
         await supabase.from('timetable_entries')
           .update({
@@ -219,11 +249,11 @@ const AbsencePage = () => {
           .eq('id', backup.original_entry_id);
       }
 
-      // Clean up
+      // Clean up backup and absence
       await supabase.from('timetable_backup').delete().eq('absence_id', absenceId);
       await supabase.from('absences').delete().eq('id', absenceId);
 
-      toast({ title: 'Timetable restored', description: 'Original schedule has been restored.' });
+      toast({ title: 'Timetable restored', description: 'Original schedule has been restored successfully.' });
 
       playAlarm();
       setTimeout(() => speakNotification('The original timetable has been restored successfully.'), 1100);
@@ -231,6 +261,14 @@ const AbsencePage = () => {
       fetchData();
     } catch (err: any) {
       toast({ title: 'Error', description: err.message, variant: 'destructive' });
+    }
+  };
+
+  const getAbsenceTypeBadge = (type: string) => {
+    switch (type) {
+      case 'morning': return <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400"><Sun className="w-3 h-3" />Morning</span>;
+      case 'afternoon': return <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400"><Moon className="w-3 h-3" />Afternoon</span>;
+      default: return <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400"><Clock className="w-3 h-3" />Full Day</span>;
     }
   };
 
@@ -270,6 +308,23 @@ const AbsencePage = () => {
               </div>
             </div>
 
+            <div>
+              <label className="text-sm font-medium text-foreground mb-2 block">Absence Type</label>
+              <div className="flex flex-wrap gap-2">
+                {ABSENCE_TYPE_OPTIONS.map(opt => {
+                  const Icon = opt.icon;
+                  return (
+                    <button key={opt.value} onClick={() => setAbsenceType(opt.value)}
+                      className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2 ${
+                        absenceType === opt.value ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground hover:bg-muted/80'
+                      }`}>
+                      <Icon className="w-4 h-4" /> {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <Button onClick={handleMarkAbsent} disabled={!selectedFaculty || processing} className="gap-2">
               <UserX className="w-4 h-4" /> {processing ? 'Processing...' : 'Mark Absent & Adjust Timetable'}
             </Button>
@@ -301,8 +356,11 @@ const AbsencePage = () => {
                 const fac = faculty.find(f => f.id === a.faculty_id);
                 return (
                   <div key={a.id} className="flex items-center justify-between p-3 bg-muted/30 rounded-lg">
-                    <div>
-                      <p className="text-sm font-medium text-foreground">{fac?.name || 'Unknown'}</p>
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-medium text-foreground">{fac?.name || 'Unknown'}</p>
+                        {getAbsenceTypeBadge(a.absence_type || 'full_day')}
+                      </div>
                       <p className="text-xs text-muted-foreground">{a.absence_date} • {a.action.replace('_', ' ')}</p>
                     </div>
                     <Button variant="outline" size="sm" className="gap-1" onClick={() => handleRestore(a.id)}>
