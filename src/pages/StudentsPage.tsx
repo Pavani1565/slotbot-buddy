@@ -1,0 +1,119 @@
+import { useState, useEffect } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+import PageHeader from '@/components/PageHeader';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { toast } from '@/hooks/use-toast';
+import { Plus, Trash2, Users } from 'lucide-react';
+
+interface Branch { id: string; code: string; name: string; }
+interface Section { id: string; name: string; branch_id: string; }
+interface Student { id: string; section_id: string; roll_no: string; name: string; }
+
+const StudentsPage = () => {
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [sections, setSections] = useState<Section[]>([]);
+  const [students, setStudents] = useState<Student[]>([]);
+  const [selectedBranch, setSelectedBranch] = useState('');
+  const [selectedSection, setSelectedSection] = useState('');
+  const [rollNo, setRollNo] = useState('');
+  const [name, setName] = useState('');
+
+  const fetchAll = async () => {
+    const [b, s, st] = await Promise.all([
+      supabase.from('branches').select('*').order('code'),
+      supabase.from('sections').select('*').order('name'),
+      supabase.from('students').select('*').order('roll_no'),
+    ]);
+    if (b.data) setBranches(b.data);
+    if (s.data) setSections(s.data);
+    if (st.data) setStudents(st.data);
+  };
+
+  useEffect(() => { fetchAll(); }, []);
+
+  const filteredSections = sections.filter(s => !selectedBranch || s.branch_id === selectedBranch);
+  const filteredStudents = students.filter(s => !selectedSection || s.section_id === selectedSection);
+
+  const handleAdd = async () => {
+    if (!selectedSection || !rollNo.trim() || !name.trim()) {
+      toast({ title: 'Missing fields', description: 'Select section, roll number, and name.', variant: 'destructive' });
+      return;
+    }
+    const { error } = await supabase.from('students').insert({
+      section_id: selectedSection,
+      roll_no: rollNo.trim(),
+      name: name.trim(),
+    });
+    if (error) {
+      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      return;
+    }
+    setRollNo(''); setName('');
+    toast({ title: 'Student added' });
+    fetchAll();
+  };
+
+  const handleDelete = async (id: string) => {
+    await supabase.from('students').delete().eq('id', id);
+    fetchAll();
+  };
+
+  return (
+    <div className="min-h-screen bg-background p-6">
+      <div className="max-w-4xl mx-auto">
+        <PageHeader title="Students Roster" subtitle="Manage students per section" backTo="/dashboard" />
+
+        <div className="bg-card rounded-xl p-6 card-shadow mb-6">
+          <h3 className="font-display font-semibold mb-4 text-foreground flex items-center gap-2">
+            <Plus className="w-4 h-4" /> Add Student
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+            <Select value={selectedBranch} onValueChange={v => { setSelectedBranch(v); setSelectedSection(''); }}>
+              <SelectTrigger><SelectValue placeholder="Branch" /></SelectTrigger>
+              <SelectContent>
+                {branches.map(b => <SelectItem key={b.id} value={b.id}>{b.code}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={selectedSection} onValueChange={setSelectedSection} disabled={!selectedBranch}>
+              <SelectTrigger><SelectValue placeholder="Section" /></SelectTrigger>
+              <SelectContent>
+                {filteredSections.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Input placeholder="Roll No" value={rollNo} onChange={e => setRollNo(e.target.value)} maxLength={20} />
+            <Input placeholder="Student Name" value={name} onChange={e => setName(e.target.value)} maxLength={100} />
+          </div>
+          <Button onClick={handleAdd} className="mt-4 gap-2">
+            <Plus className="w-4 h-4" /> Add
+          </Button>
+        </div>
+
+        <div className="bg-card rounded-xl p-6 card-shadow">
+          <h3 className="font-display font-semibold mb-4 text-foreground flex items-center gap-2">
+            <Users className="w-4 h-4" /> Roster ({filteredStudents.length})
+          </h3>
+          {filteredStudents.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No students. Pick a section above and add some.</p>
+          ) : (
+            <div className="space-y-2">
+              {filteredStudents.map(s => (
+                <div key={s.id} className="flex items-center justify-between p-3 bg-muted/30 rounded-lg">
+                  <div>
+                    <p className="text-sm font-medium text-foreground">{s.roll_no} — {s.name}</p>
+                  </div>
+                  <Button variant="ghost" size="sm" onClick={() => handleDelete(s.id)}>
+                    <Trash2 className="w-4 h-4" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default StudentsPage;
