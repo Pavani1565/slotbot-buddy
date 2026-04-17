@@ -1,4 +1,4 @@
-import { Users, BookOpen, Building, FlaskConical, CalendarClock, UserX, Table, Settings, ArrowLeft, LogOut, GitBranch } from 'lucide-react';
+import { Users, BookOpen, Building, FlaskConical, CalendarClock, UserX, Table, Settings, ArrowLeft, LogOut, GitBranch, GraduationCap, ClipboardCheck, FileSpreadsheet, BarChart3 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import DashboardCard from '@/components/DashboardCard';
@@ -17,6 +17,10 @@ const Dashboard = () => {
     { title: 'Generate Timetable', description: 'Auto-schedule classes', icon: CalendarClock, to: '/generate', color: 'bg-primary' },
     { title: 'Mark Absent', description: 'Handle faculty absence', icon: UserX, to: '/absence', color: 'bg-secondary' },
     { title: 'View Timetable', description: 'Weekly schedule view', icon: Table, to: '/timetable', color: 'bg-accent' },
+    { title: 'Students Roster', description: 'Manage students per section', icon: GraduationCap, to: '/students', color: 'bg-primary' },
+    { title: 'Attendance', description: 'Mark per-period attendance', icon: ClipboardCheck, to: '/attendance', color: 'bg-secondary' },
+    { title: 'Marks Entry', description: 'Internals, mid & semester', icon: FileSpreadsheet, to: '/marks', color: 'bg-accent' },
+    { title: 'Reports', description: 'Attendance & marks analytics', icon: BarChart3, to: '/reports', color: 'bg-primary' },
   ];
 
   return (
