@@ -65,6 +65,51 @@ export type Database = {
           },
         ]
       }
+      attendance: {
+        Row: {
+          attendance_date: string
+          created_at: string
+          day: string
+          end_time: string
+          faculty_id: string
+          id: string
+          section_id: string
+          start_time: string
+          status: string
+          student_id: string
+          subject_id: string
+          updated_at: string
+        }
+        Insert: {
+          attendance_date: string
+          created_at?: string
+          day: string
+          end_time: string
+          faculty_id: string
+          id?: string
+          section_id: string
+          start_time: string
+          status?: string
+          student_id: string
+          subject_id: string
+          updated_at?: string
+        }
+        Update: {
+          attendance_date?: string
+          created_at?: string
+          day?: string
+          end_time?: string
+          faculty_id?: string
+          id?: string
+          section_id?: string
+          start_time?: string
+          status?: string
+          student_id?: string
+          subject_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       branches: {
         Row: {
           code: string
@@ -82,6 +127,30 @@ export type Database = {
           code?: string
           created_at?: string
           id?: string
+          name?: string
+        }
+        Relationships: []
+      }
+      exam_types: {
+        Row: {
+          created_at: string
+          display_order: number
+          id: string
+          max_marks: number
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          display_order?: number
+          id?: string
+          max_marks?: number
+          name: string
+        }
+        Update: {
+          created_at?: string
+          display_order?: number
+          id?: string
+          max_marks?: number
           name?: string
         }
         Relationships: []
@@ -208,6 +277,39 @@ export type Database = {
           },
         ]
       }
+      marks: {
+        Row: {
+          created_at: string
+          exam_type_id: string
+          id: string
+          marks_obtained: number
+          max_marks: number
+          student_id: string
+          subject_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          exam_type_id: string
+          id?: string
+          marks_obtained?: number
+          max_marks?: number
+          student_id: string
+          subject_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          exam_type_id?: string
+          id?: string
+          marks_obtained?: number
+          max_marks?: number
+          student_id?: string
+          subject_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           created_at: string
@@ -316,6 +418,33 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      students: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          roll_no: string
+          section_id: string
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          roll_no: string
+          section_id: string
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          roll_no?: string
+          section_id?: string
+          user_id?: string | null
+        }
+        Relationships: []
       }
       subjects: {
         Row: {
