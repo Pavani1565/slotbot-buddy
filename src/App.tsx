@@ -19,6 +19,10 @@ import TeacherDashboard from "./pages/TeacherDashboard";
 import StudentDashboard from "./pages/StudentDashboard";
 import SettingsPage from "./pages/SettingsPage";
 import BranchesPage from "./pages/BranchesPage";
+import StudentsPage from "./pages/StudentsPage";
+import AttendancePage from "./pages/AttendancePage";
+import MarksPage from "./pages/MarksPage";
+import ReportsPage from "./pages/ReportsPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -49,6 +53,12 @@ const App = () => (
 
             {/* Teacher hub */}
             <Route path="/teacher" element={<ProtectedRoute allowedRoles={['admin', 'teacher']}><TeacherDashboard /></ProtectedRoute>} />
+
+            {/* Attendance / Marks / Reports / Students (admin + teacher) */}
+            <Route path="/students" element={<ProtectedRoute allowedRoles={['admin', 'teacher']}><StudentsPage /></ProtectedRoute>} />
+            <Route path="/attendance" element={<ProtectedRoute allowedRoles={['admin', 'teacher']}><AttendancePage /></ProtectedRoute>} />
+            <Route path="/marks" element={<ProtectedRoute allowedRoles={['admin', 'teacher']}><MarksPage /></ProtectedRoute>} />
+            <Route path="/reports" element={<ProtectedRoute allowedRoles={['admin', 'teacher']}><ReportsPage /></ProtectedRoute>} />
 
             {/* Student route */}
             <Route path="/student" element={<ProtectedRoute allowedRoles={['student']}><StudentDashboard /></ProtectedRoute>} />
