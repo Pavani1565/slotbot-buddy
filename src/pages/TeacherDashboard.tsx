@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
-import { CalendarClock, Edit, Eye, LogOut } from 'lucide-react';
+import { CalendarClock, Edit, Eye, LogOut, ClipboardCheck, FileSpreadsheet, BarChart3 } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import { getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
 
@@ -127,30 +127,69 @@ const TeacherDashboard = () => {
           <h2 className="text-2xl font-display font-bold text-foreground mb-2">Welcome, Teacher! 👩‍🏫</h2>
           <p className="text-muted-foreground mb-8">What would you like to do?</p>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 max-w-2xl">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             <button
               onClick={() => navigate('/dashboard')}
-              className="bg-card rounded-xl p-8 card-shadow hover:card-hover-shadow transition-all duration-200 text-left flex flex-col items-center gap-4 border border-border hover:border-primary/30 group"
+              className="bg-card rounded-xl p-6 card-shadow hover:card-hover-shadow transition-all duration-200 text-left flex flex-col items-center gap-3 border border-border hover:border-primary/30 group"
             >
-              <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center group-hover:scale-110 transition-transform">
-                <Edit className="w-8 h-8 text-primary" />
+              <div className="w-14 h-14 rounded-2xl bg-primary/10 flex items-center justify-center group-hover:scale-110 transition-transform">
+                <Edit className="w-7 h-7 text-primary" />
               </div>
               <div className="text-center">
-                <h3 className="text-lg font-bold text-foreground font-display">Edit Timetable</h3>
-                <p className="text-sm text-muted-foreground mt-1">Manage faculty, subjects, rooms & generate timetables</p>
+                <h3 className="text-base font-bold text-foreground font-display">Edit Timetable</h3>
+                <p className="text-xs text-muted-foreground mt-1">Manage faculty, subjects & generate</p>
               </div>
             </button>
 
             <button
               onClick={() => setViewMode('schedule')}
-              className="bg-card rounded-xl p-8 card-shadow hover:card-hover-shadow transition-all duration-200 text-left flex flex-col items-center gap-4 border border-border hover:border-primary/30 group"
+              className="bg-card rounded-xl p-6 card-shadow hover:card-hover-shadow transition-all duration-200 text-left flex flex-col items-center gap-3 border border-border hover:border-primary/30 group"
             >
-              <div className="w-16 h-16 rounded-2xl bg-secondary/10 flex items-center justify-center group-hover:scale-110 transition-transform">
-                <Eye className="w-8 h-8 text-secondary" />
+              <div className="w-14 h-14 rounded-2xl bg-secondary/10 flex items-center justify-center group-hover:scale-110 transition-transform">
+                <Eye className="w-7 h-7 text-secondary" />
               </div>
               <div className="text-center">
-                <h3 className="text-lg font-bold text-foreground font-display">View My Schedule</h3>
-                <p className="text-sm text-muted-foreground mt-1">See your assigned classes across branches</p>
+                <h3 className="text-base font-bold text-foreground font-display">View My Schedule</h3>
+                <p className="text-xs text-muted-foreground mt-1">See your assigned classes</p>
+              </div>
+            </button>
+
+            <button
+              onClick={() => navigate('/attendance')}
+              className="bg-card rounded-xl p-6 card-shadow hover:card-hover-shadow transition-all duration-200 text-left flex flex-col items-center gap-3 border border-border hover:border-primary/30 group"
+            >
+              <div className="w-14 h-14 rounded-2xl bg-accent/10 flex items-center justify-center group-hover:scale-110 transition-transform">
+                <ClipboardCheck className="w-7 h-7 text-accent" />
+              </div>
+              <div className="text-center">
+                <h3 className="text-base font-bold text-foreground font-display">Mark Attendance</h3>
+                <p className="text-xs text-muted-foreground mt-1">Per-period attendance from timetable</p>
+              </div>
+            </button>
+
+            <button
+              onClick={() => navigate('/marks')}
+              className="bg-card rounded-xl p-6 card-shadow hover:card-hover-shadow transition-all duration-200 text-left flex flex-col items-center gap-3 border border-border hover:border-primary/30 group"
+            >
+              <div className="w-14 h-14 rounded-2xl bg-primary/10 flex items-center justify-center group-hover:scale-110 transition-transform">
+                <FileSpreadsheet className="w-7 h-7 text-primary" />
+              </div>
+              <div className="text-center">
+                <h3 className="text-base font-bold text-foreground font-display">Enter Marks</h3>
+                <p className="text-xs text-muted-foreground mt-1">Internal, mid & semester exams</p>
+              </div>
+            </button>
+
+            <button
+              onClick={() => navigate('/reports')}
+              className="bg-card rounded-xl p-6 card-shadow hover:card-hover-shadow transition-all duration-200 text-left flex flex-col items-center gap-3 border border-border hover:border-primary/30 group"
+            >
+              <div className="w-14 h-14 rounded-2xl bg-secondary/10 flex items-center justify-center group-hover:scale-110 transition-transform">
+                <BarChart3 className="w-7 h-7 text-secondary" />
+              </div>
+              <div className="text-center">
+                <h3 className="text-base font-bold text-foreground font-display">Reports</h3>
+                <p className="text-xs text-muted-foreground mt-1">Attendance & marks analytics</p>
               </div>
             </button>
           </div>
