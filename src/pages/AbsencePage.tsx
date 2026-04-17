@@ -104,78 +104,48 @@ const AbsencePage = () => {
         section_id: e.section_id,
       }));
 
-      // Get faculty assignments and availability to find substitutes
-      const [allFacSubsRes, allEntriesRes, allFacultyRes, allFacAvailRes, allFacSectionsRes, allSubjectsRes] = await Promise.all([
-        supabase.from('faculty_subjects').select('*'),
+      // Get faculty + availability + entries; pick ANY free faculty in same department
+      const [allEntriesRes, allFacultyRes, allFacAvailRes] = await Promise.all([
         supabase.from('timetable_entries').select('*'),
         supabase.from('faculty').select('*'),
         supabase.from('faculty_availability').select('*'),
-        supabase.from('faculty_sections').select('faculty_id, section_id'),
-        supabase.from('subjects').select('id, linked_subject_id'),
       ]);
 
-      const allEntries = allEntriesRes.data || [];
-      const allFaculty = (allFacultyRes.data || []) as any[];
-      const facSubMap = buildFacultySubjectMap((allFacSubsRes.data || []) as any[]);
+      const allEntries = (allEntriesRes.data || []) as any[];
+      const allFaculty = (allFacultyRes.data || []) as FacultyRow[];
       const facAvailMap = buildFacultyAvailabilityMap((allFacAvailRes.data || []) as any[]);
-      const facSectionMap = buildFacultySectionMap((allFacSectionsRes.data || []) as any[]);
-      const subjects = (allSubjectsRes.data || []) as SubjectRow[];
-      const relatedSubjectMap = new Map<string, Set<string>>();
 
-      subjects.forEach((subject) => {
-        if (!relatedSubjectMap.has(subject.id)) {
-          relatedSubjectMap.set(subject.id, new Set([subject.id]));
-        }
-        if (subject.linked_subject_id) {
-          relatedSubjectMap.get(subject.id)?.add(subject.linked_subject_id);
-          if (!relatedSubjectMap.has(subject.linked_subject_id)) {
-            relatedSubjectMap.set(subject.linked_subject_id, new Set([subject.linked_subject_id]));
-          }
-          relatedSubjectMap.get(subject.linked_subject_id)?.add(subject.id);
-        }
-      });
+      const absentFaculty = allFaculty.find(f => f.id === selectedFaculty);
+      const absentDept = absentFaculty?.department || '';
 
       let substitutedCount = 0;
       let freedCount = 0;
       const details: string[] = [];
 
       for (const entry of affected) {
-        const relatedSubjectIds = Array.from(relatedSubjectMap.get(entry.subject_id) || new Set([entry.subject_id]));
-
-        const sameSectionCandidates = getEligibleFacultyForSection({
-          faculty: allFaculty,
-          facultySectionMap: facSectionMap,
-          facultySubjectMap: facSubMap,
-          sectionId: entry.section_id,
-          subjectIds: relatedSubjectIds,
-        });
-
-        const crossSectionCandidates = getQualifiedFaculty({
-          faculty: allFaculty,
-          facultySubjectMap: facSubMap,
-          subjectIds: relatedSubjectIds,
-          excludeFacultyId: selectedFaculty,
-        });
-
-        const candidatePool = [...sameSectionCandidates, ...crossSectionCandidates].filter(
-          (candidate, index, arr) => arr.findIndex((item) => item.id === candidate.id) === index
+        // Eligible substitutes: same department, NOT the absent person,
+        // available that day/slot, and not already busy in any other section
+        const candidatePool = allFaculty.filter(f =>
+          f.id !== selectedFaculty &&
+          (f.department || '') === absentDept
         );
 
-        const substitute = candidatePool.find((candidate: any) => {
-          if (candidate.id === selectedFaculty) return false;
-          if (!isFacultyAvailableAtSlot(candidate, entry.day, entry.start_time, facAvailMap)) return false;
-          return !isFacultyBusyAtSlot(allEntries as any[], candidate.id, entry.day, entry.start_time, entry.id);
+        const substitute = candidatePool.find((candidate) => {
+          if (!isFacultyAvailableAtSlot(candidate as any, entry.day, entry.start_time, facAvailMap)) return false;
+          return !isFacultyBusyAtSlot(allEntries, candidate.id, entry.day, entry.start_time, entry.id);
         });
 
         if (substitute) {
           await supabase.from('timetable_entries')
-            .update({ faculty_id: (substitute as any).id })
+            .update({ faculty_id: substitute.id })
             .eq('id', entry.id);
+          // Track locally so next slot iteration sees them as busy
+          allEntries.push({ ...entry, faculty_id: substitute.id });
           substitutedCount++;
-          details.push(`${entry.start_time}: ${(substitute as any).name} substitutes`);
+          details.push(`${entry.start_time}: ${substitute.name} substitutes`);
         } else {
           freedCount++;
-          details.push(`${entry.start_time}: No qualified substitute available, marked as free hour`);
+          details.push(`${entry.start_time}: No free faculty in ${absentDept || 'department'}, marked as free hour`);
         }
       }
 
