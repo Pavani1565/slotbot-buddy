@@ -8,17 +8,12 @@ import { UserX, Info, RotateCcw, History, Sun, Moon, Clock } from 'lucide-react'
 import { toast } from '@/hooks/use-toast';
 import {
   buildFacultyAvailabilityMap,
-  buildFacultySectionMap,
-  buildFacultySubjectMap,
-  getEligibleFacultyForSection,
-  getQualifiedFaculty,
   isFacultyAvailableAtSlot,
   isFacultyBusyAtSlot,
 } from '@/lib/timetable-helpers';
 
-interface FacultyRow { id: string; name: string; department: string; }
+interface FacultyRow { id: string; name: string; department: string; available_days?: string[] | null; }
 interface AbsenceRow { id: string; faculty_id: string; absence_date: string; action: string; details: string; resolved: boolean; substitute_faculty_id: string | null; absence_type: string; }
-interface SubjectRow { id: string; linked_subject_id: string | null; }
 
 type AbsenceType = 'full_day' | 'morning' | 'afternoon';
 
