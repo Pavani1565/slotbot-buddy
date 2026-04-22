@@ -27,7 +27,10 @@ const StudentDashboard = () => {
   const [loading, setLoading] = useState(false);
 
   // Student record (linked via user_id) for attendance & marks
-  const [studentRow, setStudentRow] = useState<{ id: string; name: string; roll_no: string; section_id: string } | null>(null);
+  const [studentRow, setStudentRow] = useState<{
+    id: string; name: string; roll_no: string; section_id: string;
+    show_attendance: boolean; show_marks: boolean;
+  } | null>(null);
   const [attendance, setAttendance] = useState<any[]>([]);
   const [marks, setMarks] = useState<any[]>([]);
   const [examTypes, setExamTypes] = useState<{ id: string; name: string; max_marks: number }[]>([]);
@@ -38,7 +41,7 @@ const StudentDashboard = () => {
     if (!user) return;
     (async () => {
       const { data: stu } = await supabase
-        .from('students').select('id, name, roll_no, section_id').eq('user_id', user.id).maybeSingle();
+        .from('students').select('id, name, roll_no, section_id, show_attendance, show_marks').eq('user_id', user.id).maybeSingle();
       if (!stu) return;
       setStudentRow(stu);
       const [{ data: att }, { data: mk }, { data: ex }, { data: subs }] = await Promise.all([
