@@ -202,6 +202,95 @@ const StudentDashboard = () => {
             </table>
           </div>
         )}
+          </TabsContent>
+
+          <TabsContent value="attendance">
+            {!studentRow ? (
+              <div className="bg-card rounded-xl p-12 card-shadow text-center">
+                <p className="text-4xl mb-4">🔗</p>
+                <p className="text-muted-foreground">Your account isn't linked to a student record yet. Ask your teacher to link your roll number.</p>
+              </div>
+            ) : Object.keys(attendanceBySubject).length === 0 ? (
+              <div className="bg-card rounded-xl p-12 card-shadow text-center">
+                <p className="text-4xl mb-4">📋</p>
+                <p className="text-muted-foreground">No attendance has been recorded for you yet.</p>
+              </div>
+            ) : (
+              <div className="bg-card rounded-xl card-shadow overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="p-3 text-left font-display text-sm text-muted-foreground">Subject</th>
+                      <th className="p-3 text-center font-display text-sm text-muted-foreground">Classes Held</th>
+                      <th className="p-3 text-center font-display text-sm text-muted-foreground">Attended</th>
+                      <th className="p-3 text-right font-display text-sm text-muted-foreground">Percentage</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.entries(attendanceBySubject).map(([sid, v]) => {
+                      const pct = v.total ? (v.present / v.total) * 100 : 0;
+                      const sub = subjectMap[sid];
+                      return (
+                        <tr key={sid} className="border-b border-border last:border-0">
+                          <td className="p-3 text-sm text-foreground">{sub ? `${sub.code} – ${sub.name}` : 'Unknown'}</td>
+                          <td className="p-3 text-center text-sm">{v.total}</td>
+                          <td className="p-3 text-center text-sm">{v.present}</td>
+                          <td className={`p-3 text-right text-sm font-semibold ${pct < 75 ? 'text-destructive' : 'text-foreground'}`}>
+                            {pct.toFixed(1)}%
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="marks">
+            {!studentRow ? (
+              <div className="bg-card rounded-xl p-12 card-shadow text-center">
+                <p className="text-4xl mb-4">🔗</p>
+                <p className="text-muted-foreground">Your account isn't linked to a student record yet.</p>
+              </div>
+            ) : marks.length === 0 ? (
+              <div className="bg-card rounded-xl p-12 card-shadow text-center">
+                <p className="text-4xl mb-4">📝</p>
+                <p className="text-muted-foreground">Your teacher hasn't published any marks yet.</p>
+              </div>
+            ) : (
+              <div className="bg-card rounded-xl card-shadow overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="p-3 text-left font-display text-sm text-muted-foreground">Subject</th>
+                      <th className="p-3 text-left font-display text-sm text-muted-foreground">Exam</th>
+                      <th className="p-3 text-right font-display text-sm text-muted-foreground">Marks</th>
+                      <th className="p-3 text-right font-display text-sm text-muted-foreground">Percentage</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {marks.map(m => {
+                      const sub = subjectMap[m.subject_id];
+                      const ex = examTypes.find(e => e.id === m.exam_type_id);
+                      const pct = m.max_marks ? (Number(m.marks_obtained) / m.max_marks) * 100 : 0;
+                      return (
+                        <tr key={m.id} className="border-b border-border last:border-0">
+                          <td className="p-3 text-sm text-foreground">{sub ? `${sub.code} – ${sub.name}` : 'Unknown'}</td>
+                          <td className="p-3 text-sm text-muted-foreground">{ex?.name || '—'}</td>
+                          <td className="p-3 text-right text-sm font-semibold text-foreground">{m.marks_obtained} / {m.max_marks}</td>
+                          <td className={`p-3 text-right text-sm font-semibold ${pct < 40 ? 'text-destructive' : 'text-foreground'}`}>
+                            {pct.toFixed(1)}%
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
       </div>
     </div>
   );
