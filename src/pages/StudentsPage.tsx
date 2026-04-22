@@ -6,18 +6,16 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { toast } from '@/hooks/use-toast';
-import { Plus, Trash2, Users, Link2, Link2Off } from 'lucide-react';
+import { Plus, Trash2, Users, Link2, Link2Off, Eye } from 'lucide-react';
 
 interface Branch { id: string; code: string; name: string; }
-interface Section { id: string; name: string; branch_id: string; }
+interface Section { id: string; name: string; branch_id: string; show_attendance: boolean; show_marks: boolean; }
 interface Student {
   id: string;
   section_id: string;
   roll_no: string;
   name: string;
   user_id: string | null;
-  show_attendance: boolean;
-  show_marks: boolean;
 }
 interface AuthUser { user_id: string; email: string | null; }
 
@@ -48,6 +46,7 @@ const StudentsPage = () => {
 
   const filteredSections = sections.filter(s => !selectedBranch || s.branch_id === selectedBranch);
   const filteredStudents = students.filter(s => !selectedSection || s.section_id === selectedSection);
+  const currentSection = sections.find(s => s.id === selectedSection);
 
   const handleAdd = async () => {
     if (!selectedSection || !rollNo.trim() || !name.trim()) {
@@ -73,12 +72,25 @@ const StudentsPage = () => {
     fetchAll();
   };
 
-  const updateStudent = async (id: string, patch: Partial<Pick<Student, 'user_id' | 'show_attendance' | 'show_marks'>>) => {
+  const updateStudent = async (id: string, patch: Partial<Pick<Student, 'user_id'>>) => {
     const { error } = await supabase.from('students').update(patch).eq('id', id);
     if (error) {
       toast({ title: 'Error', description: error.message, variant: 'destructive' });
       return;
     }
+    fetchAll();
+  };
+
+  const updateSectionVisibility = async (
+    sectionId: string,
+    patch: { show_attendance?: boolean; show_marks?: boolean },
+  ) => {
+    const { error } = await (supabase as any).from('sections').update(patch).eq('id', sectionId);
+    if (error) {
+      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      return;
+    }
+    toast({ title: 'Visibility updated' });
     fetchAll();
   };
 
@@ -119,6 +131,37 @@ const StudentsPage = () => {
           <h3 className="font-display font-semibold mb-4 text-foreground flex items-center gap-2">
             <Users className="w-4 h-4" /> Roster ({filteredStudents.length})
           </h3>
+
+          {currentSection && (
+            <div className="mb-4 p-3 rounded-lg border border-primary/20 bg-primary/5">
+              <div className="flex items-center gap-2 mb-2">
+                <Eye className="w-4 h-4 text-primary" />
+                <p className="text-sm font-semibold text-foreground">
+                  Student view permissions for section "{currentSection.name}"
+                </p>
+              </div>
+              <p className="text-xs text-muted-foreground mb-3">
+                When enabled, all linked students in this section can view their own records on their dashboard.
+              </p>
+              <div className="flex flex-wrap gap-6">
+                <label className="flex items-center gap-2 text-sm text-foreground">
+                  <Switch
+                    checked={currentSection.show_attendance}
+                    onCheckedChange={v => updateSectionVisibility(currentSection.id, { show_attendance: v })}
+                  />
+                  Allow students to view Attendance
+                </label>
+                <label className="flex items-center gap-2 text-sm text-foreground">
+                  <Switch
+                    checked={currentSection.show_marks}
+                    onCheckedChange={v => updateSectionVisibility(currentSection.id, { show_marks: v })}
+                  />
+                  Allow students to view Marks
+                </label>
+              </div>
+            </div>
+          )}
+
           {filteredStudents.length === 0 ? (
             <p className="text-sm text-muted-foreground">No students. Pick a section above and add some.</p>
           ) : (
@@ -157,20 +200,6 @@ const StudentsPage = () => {
                               ))}
                           </SelectContent>
                         </Select>
-                        <label className="flex items-center gap-2 text-xs text-foreground">
-                          <Switch
-                            checked={s.show_attendance}
-                            onCheckedChange={v => updateStudent(s.id, { show_attendance: v })}
-                          />
-                          Attendance
-                        </label>
-                        <label className="flex items-center gap-2 text-xs text-foreground">
-                          <Switch
-                            checked={s.show_marks}
-                            onCheckedChange={v => updateStudent(s.id, { show_marks: v })}
-                          />
-                          Marks
-                        </label>
                         <Button variant="ghost" size="sm" onClick={() => handleDelete(s.id)}>
                           <Trash2 className="w-4 h-4" />
                         </Button>
