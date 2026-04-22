@@ -36,12 +36,12 @@ const StudentsPage = () => {
       supabase.from('branches').select('*').order('code'),
       supabase.from('sections').select('*').order('name'),
       supabase.from('students').select('*').order('roll_no'),
-      supabase.from('auth_users_basic' as any).select('user_id, email'),
+      (supabase as any).from('auth_users_basic').select('user_id, email'),
     ]);
     if (b.data) setBranches(b.data);
     if (s.data) setSections(s.data);
     if (st.data) setStudents(st.data as Student[]);
-    if (au.data) setAuthUsers(au.data as AuthUser[]);
+    if (au.data) setAuthUsers(au.data as unknown as AuthUser[]);
   };
 
   useEffect(() => { fetchAll(); }, []);
