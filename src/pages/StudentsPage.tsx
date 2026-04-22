@@ -6,18 +6,16 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { toast } from '@/hooks/use-toast';
-import { Plus, Trash2, Users, Link2, Link2Off } from 'lucide-react';
+import { Plus, Trash2, Users, Link2, Link2Off, Eye } from 'lucide-react';
 
 interface Branch { id: string; code: string; name: string; }
-interface Section { id: string; name: string; branch_id: string; }
+interface Section { id: string; name: string; branch_id: string; show_attendance: boolean; show_marks: boolean; }
 interface Student {
   id: string;
   section_id: string;
   roll_no: string;
   name: string;
   user_id: string | null;
-  show_attendance: boolean;
-  show_marks: boolean;
 }
 interface AuthUser { user_id: string; email: string | null; }
 
@@ -48,6 +46,7 @@ const StudentsPage = () => {
 
   const filteredSections = sections.filter(s => !selectedBranch || s.branch_id === selectedBranch);
   const filteredStudents = students.filter(s => !selectedSection || s.section_id === selectedSection);
+  const currentSection = sections.find(s => s.id === selectedSection);
 
   const handleAdd = async () => {
     if (!selectedSection || !rollNo.trim() || !name.trim()) {
@@ -73,12 +72,25 @@ const StudentsPage = () => {
     fetchAll();
   };
 
-  const updateStudent = async (id: string, patch: Partial<Pick<Student, 'user_id' | 'show_attendance' | 'show_marks'>>) => {
+  const updateStudent = async (id: string, patch: Partial<Pick<Student, 'user_id'>>) => {
     const { error } = await supabase.from('students').update(patch).eq('id', id);
     if (error) {
       toast({ title: 'Error', description: error.message, variant: 'destructive' });
       return;
     }
+    fetchAll();
+  };
+
+  const updateSectionVisibility = async (
+    sectionId: string,
+    patch: { show_attendance?: boolean; show_marks?: boolean },
+  ) => {
+    const { error } = await (supabase as any).from('sections').update(patch).eq('id', sectionId);
+    if (error) {
+      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      return;
+    }
+    toast({ title: 'Visibility updated' });
     fetchAll();
   };
 
