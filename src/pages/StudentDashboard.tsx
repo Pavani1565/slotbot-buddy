@@ -18,13 +18,52 @@ const SUBJECT_COLORS = [
 ];
 
 const StudentDashboard = () => {
-  const { signOut } = useAuth();
+  const { user, signOut } = useAuth();
   const [branches, setBranches] = useState<{ id: string; name: string; code: string }[]>([]);
   const [sections, setSections] = useState<{ id: string; name: string }[]>([]);
   const [selectedBranch, setSelectedBranch] = useState('');
   const [selectedSection, setSelectedSection] = useState('');
   const [entries, setEntries] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+
+  // Student record (linked via user_id) for attendance & marks
+  const [studentRow, setStudentRow] = useState<{ id: string; name: string; roll_no: string; section_id: string } | null>(null);
+  const [attendance, setAttendance] = useState<any[]>([]);
+  const [marks, setMarks] = useState<any[]>([]);
+  const [examTypes, setExamTypes] = useState<{ id: string; name: string; max_marks: number }[]>([]);
+  const [allSubjects, setAllSubjects] = useState<{ id: string; code: string; name: string }[]>([]);
+
+  // Load student row + their attendance / marks (RLS ensures only own data)
+  useEffect(() => {
+    if (!user) return;
+    (async () => {
+      const { data: stu } = await supabase
+        .from('students').select('id, name, roll_no, section_id').eq('user_id', user.id).maybeSingle();
+      if (!stu) return;
+      setStudentRow(stu);
+      const [{ data: att }, { data: mk }, { data: ex }, { data: subs }] = await Promise.all([
+        supabase.from('attendance').select('id, attendance_date, status, subject_id').eq('student_id', stu.id),
+        supabase.from('marks').select('id, marks_obtained, max_marks, subject_id, exam_type_id').eq('student_id', stu.id),
+        supabase.from('exam_types').select('id, name, max_marks').order('display_order'),
+        supabase.from('subjects').select('id, code, name'),
+      ]);
+      setAttendance(att || []);
+      setMarks(mk || []);
+      setExamTypes(ex || []);
+      setAllSubjects(subs || []);
+    })();
+  }, [user]);
+
+  const subjectMap = Object.fromEntries(allSubjects.map(s => [s.id, s]));
+
+  // Group attendance by subject for percentage calculation
+  const attendanceBySubject = attendance.reduce((acc: Record<string, { total: number; present: number }>, a) => {
+    const sid = a.subject_id;
+    if (!acc[sid]) acc[sid] = { total: 0, present: 0 };
+    acc[sid].total += 1;
+    if (a.status === 'present') acc[sid].present += 1;
+    return acc;
+  }, {});
 
   const config = getSchoolConfig();
   const DAYS = config.workingDays;
