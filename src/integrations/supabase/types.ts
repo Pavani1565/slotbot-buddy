@@ -386,18 +386,24 @@ export type Database = {
           created_at: string
           id: string
           name: string
+          show_attendance: boolean
+          show_marks: boolean
         }
         Insert: {
           branch_id: string
           created_at?: string
           id?: string
           name: string
+          show_attendance?: boolean
+          show_marks?: boolean
         }
         Update: {
           branch_id?: string
           created_at?: string
           id?: string
           name?: string
+          show_attendance?: boolean
+          show_marks?: boolean
         }
         Relationships: [
           {
