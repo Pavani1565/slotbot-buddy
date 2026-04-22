@@ -131,6 +131,37 @@ const StudentsPage = () => {
           <h3 className="font-display font-semibold mb-4 text-foreground flex items-center gap-2">
             <Users className="w-4 h-4" /> Roster ({filteredStudents.length})
           </h3>
+
+          {currentSection && (
+            <div className="mb-4 p-3 rounded-lg border border-primary/20 bg-primary/5">
+              <div className="flex items-center gap-2 mb-2">
+                <Eye className="w-4 h-4 text-primary" />
+                <p className="text-sm font-semibold text-foreground">
+                  Student view permissions for section "{currentSection.name}"
+                </p>
+              </div>
+              <p className="text-xs text-muted-foreground mb-3">
+                When enabled, all linked students in this section can view their own records on their dashboard.
+              </p>
+              <div className="flex flex-wrap gap-6">
+                <label className="flex items-center gap-2 text-sm text-foreground">
+                  <Switch
+                    checked={currentSection.show_attendance}
+                    onCheckedChange={v => updateSectionVisibility(currentSection.id, { show_attendance: v })}
+                  />
+                  Allow students to view Attendance
+                </label>
+                <label className="flex items-center gap-2 text-sm text-foreground">
+                  <Switch
+                    checked={currentSection.show_marks}
+                    onCheckedChange={v => updateSectionVisibility(currentSection.id, { show_marks: v })}
+                  />
+                  Allow students to view Marks
+                </label>
+              </div>
+            </div>
+          )}
+
           {filteredStudents.length === 0 ? (
             <p className="text-sm text-muted-foreground">No students. Pick a section above and add some.</p>
           ) : (
@@ -169,20 +200,6 @@ const StudentsPage = () => {
                               ))}
                           </SelectContent>
                         </Select>
-                        <label className="flex items-center gap-2 text-xs text-foreground">
-                          <Switch
-                            checked={s.show_attendance}
-                            onCheckedChange={v => updateStudent(s.id, { show_attendance: v })}
-                          />
-                          Attendance
-                        </label>
-                        <label className="flex items-center gap-2 text-xs text-foreground">
-                          <Switch
-                            checked={s.show_marks}
-                            onCheckedChange={v => updateStudent(s.id, { show_marks: v })}
-                          />
-                          Marks
-                        </label>
                         <Button variant="ghost" size="sm" onClick={() => handleDelete(s.id)}>
                           <Trash2 className="w-4 h-4" />
                         </Button>
