@@ -3,7 +3,6 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
 import { LogOut, CalendarDays, ClipboardCheck, FileSpreadsheet } from 'lucide-react';
@@ -19,10 +18,13 @@ const SUBJECT_COLORS = [
 
 const StudentDashboard = () => {
   const { user, signOut } = useAuth();
-  const [branches, setBranches] = useState<{ id: string; name: string; code: string }[]>([]);
-  const [sections, setSections] = useState<{ id: string; name: string }[]>([]);
-  const [selectedBranch, setSelectedBranch] = useState('');
-  const [selectedSection, setSelectedSection] = useState('');
+  const [linkedSection, setLinkedSection] = useState<{
+    id: string;
+    name: string;
+    show_attendance: boolean;
+    show_marks: boolean;
+    branches?: { code: string; name: string } | null;
+  } | null>(null);
   const [entries, setEntries] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -42,22 +44,47 @@ const StudentDashboard = () => {
   useEffect(() => {
     if (!user) return;
     (async () => {
+      setLoading(true);
       const { data: stu } = await supabase
         .from('students').select('id, name, roll_no, section_id').eq('user_id', user.id).maybeSingle();
-      if (!stu) return;
+      if (!stu) {
+        setStudentRow(null);
+        setLinkedSection(null);
+        setEntries([]);
+        setLoading(false);
+        return;
+      }
       setStudentRow(stu);
-      const [{ data: att }, { data: mk }, { data: ex }, { data: subs }, { data: sec }] = await Promise.all([
+      const [{ data: att }, { data: mk }, { data: ex }, { data: subs }, { data: sec }, { data: timetable }] = await Promise.all([
         supabase.from('attendance').select('id, attendance_date, status, subject_id').eq('student_id', stu.id),
         supabase.from('marks').select('id, marks_obtained, max_marks, subject_id, exam_type_id').eq('student_id', stu.id),
         supabase.from('exam_types').select('id, name, max_marks').order('display_order'),
         supabase.from('subjects').select('id, code, name'),
-        (supabase as any).from('sections').select('show_attendance, show_marks').eq('id', stu.section_id).maybeSingle(),
+        (supabase as any)
+          .from('sections')
+          .select('id, name, show_attendance, show_marks, branches:branch_id(code, name)')
+          .eq('id', stu.section_id)
+          .maybeSingle(),
+        supabase
+          .from('timetable_entries')
+          .select(`
+            id, day, start_time, end_time,
+            subjects:subject_id(code, name, color_index),
+            faculty:faculty_id(name),
+            rooms:room_id(name)
+          `)
+          .eq('section_id', stu.section_id),
       ]);
       setAttendance(att || []);
       setMarks(mk || []);
       setExamTypes(ex || []);
       setAllSubjects(subs || []);
-      if (sec) setSectionPerms({ show_attendance: !!sec.show_attendance, show_marks: !!sec.show_marks });
+      setEntries(timetable || []);
+      if (sec) {
+        setLinkedSection(sec);
+        setSectionPerms({ show_attendance: !!sec.show_attendance, show_marks: !!sec.show_marks });
+      }
+      setLoading(false);
     })();
   }, [user]);
 
@@ -75,37 +102,6 @@ const StudentDashboard = () => {
   const config = getSchoolConfig();
   const DAYS = config.workingDays;
   const slotDefs = generateSlotsFromConfig(config);
-
-  useEffect(() => {
-    supabase.from('branches').select('id, name, code').then(({ data }) => {
-      if (data) setBranches(data);
-    });
-  }, []);
-
-  useEffect(() => {
-    if (!selectedBranch) { setSections([]); return; }
-    supabase.from('sections').select('id, name').eq('branch_id', selectedBranch).then(({ data }) => {
-      if (data) setSections(data);
-    });
-  }, [selectedBranch]);
-
-  useEffect(() => {
-    if (!selectedSection) { setEntries([]); return; }
-    setLoading(true);
-    supabase
-      .from('timetable_entries')
-      .select(`
-        id, day, start_time, end_time,
-        subjects:subject_id(code, name, color_index),
-        faculty:faculty_id(name),
-        rooms:room_id(name)
-      `)
-      .eq('section_id', selectedSection)
-      .then(({ data }) => {
-        setEntries(data || []);
-        setLoading(false);
-      });
-  }, [selectedSection]);
 
   const getEntry = (day: string, slotStart: string) =>
     entries.find((e: any) => e.day === day && e.start_time === slotStart);
@@ -133,41 +129,30 @@ const StudentDashboard = () => {
           </TabsList>
 
           <TabsContent value="timetable">
-        <div className="bg-card rounded-xl p-4 card-shadow mb-4 flex flex-wrap gap-4 items-end">
-          <div className="min-w-[180px]">
-            <label className="text-sm font-medium text-foreground mb-1 block">Branch</label>
-            <Select value={selectedBranch} onValueChange={v => { setSelectedBranch(v); setSelectedSection(''); }}>
-              <SelectTrigger><SelectValue placeholder="Select branch" /></SelectTrigger>
-              <SelectContent>
-                {branches.map(b => (
-                  <SelectItem key={b.id} value={b.id}>{b.code} – {b.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+        {studentRow && linkedSection && (
+          <div className="bg-card rounded-xl p-4 card-shadow mb-4">
+            <p className="text-sm font-medium text-foreground">
+              Section: {linkedSection.branches?.code ? `${linkedSection.branches.code} • ` : ''}{linkedSection.name}
+            </p>
+            <p className="text-xs text-muted-foreground mt-1">
+              Your timetable is shown automatically from the section linked by your teacher.
+            </p>
           </div>
-          <div className="min-w-[140px]">
-            <label className="text-sm font-medium text-foreground mb-1 block">Section</label>
-            <Select value={selectedSection} onValueChange={setSelectedSection} disabled={!selectedBranch}>
-              <SelectTrigger><SelectValue placeholder="Select section" /></SelectTrigger>
-              <SelectContent>
-                {sections.map(s => (
-                  <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
+        )}
 
-        {loading ? (
+        {!studentRow ? (
+          <div className="bg-card rounded-xl p-12 card-shadow text-center">
+            <p className="text-4xl mb-4">🔗</p>
+            <p className="text-muted-foreground">Your account isn't linked to a student record yet. Ask your teacher to link your account in the Students roster.</p>
+          </div>
+        ) : loading ? (
           <div className="bg-card rounded-xl p-12 card-shadow text-center">
             <p className="text-muted-foreground">Loading timetable...</p>
           </div>
         ) : entries.length === 0 ? (
           <div className="bg-card rounded-xl p-12 card-shadow text-center">
             <p className="text-4xl mb-4">🎓</p>
-            <p className="text-muted-foreground">
-              {selectedSection ? 'No timetable generated for this section yet.' : 'Select your branch and section to view timetable.'}
-            </p>
+            <p className="text-muted-foreground">No timetable generated for your linked section yet.</p>
           </div>
         ) : (
           <div className="bg-card rounded-xl card-shadow overflow-x-auto">
