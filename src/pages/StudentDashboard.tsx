@@ -213,6 +213,11 @@ const StudentDashboard = () => {
                 <p className="text-4xl mb-4">🔗</p>
                 <p className="text-muted-foreground">Your account isn't linked to a student record yet. Ask your teacher to link your roll number.</p>
               </div>
+            ) : !studentRow.show_attendance ? (
+              <div className="bg-card rounded-xl p-12 card-shadow text-center">
+                <p className="text-4xl mb-4">🔒</p>
+                <p className="text-muted-foreground">Your teacher hasn't released attendance for viewing yet.</p>
+              </div>
             ) : Object.keys(attendanceBySubject).length === 0 ? (
               <div className="bg-card rounded-xl p-12 card-shadow text-center">
                 <p className="text-4xl mb-4">📋</p>
