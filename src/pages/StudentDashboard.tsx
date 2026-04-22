@@ -227,7 +227,7 @@ const StudentDashboard = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {Object.entries(attendanceBySubject).map(([sid, v]) => {
+                    {(Object.entries(attendanceBySubject) as [string, { total: number; present: number }][]).map(([sid, v]) => {
                       const pct = v.total ? (v.present / v.total) * 100 : 0;
                       const sub = subjectMap[sid];
                       return (
