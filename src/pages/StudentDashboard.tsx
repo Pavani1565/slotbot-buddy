@@ -129,41 +129,30 @@ const StudentDashboard = () => {
           </TabsList>
 
           <TabsContent value="timetable">
-        <div className="bg-card rounded-xl p-4 card-shadow mb-4 flex flex-wrap gap-4 items-end">
-          <div className="min-w-[180px]">
-            <label className="text-sm font-medium text-foreground mb-1 block">Branch</label>
-            <Select value={selectedBranch} onValueChange={v => { setSelectedBranch(v); setSelectedSection(''); }}>
-              <SelectTrigger><SelectValue placeholder="Select branch" /></SelectTrigger>
-              <SelectContent>
-                {branches.map(b => (
-                  <SelectItem key={b.id} value={b.id}>{b.code} – {b.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+        {studentRow && linkedSection && (
+          <div className="bg-card rounded-xl p-4 card-shadow mb-4">
+            <p className="text-sm font-medium text-foreground">
+              Section: {linkedSection.branches?.code ? `${linkedSection.branches.code} • ` : ''}{linkedSection.name}
+            </p>
+            <p className="text-xs text-muted-foreground mt-1">
+              Your timetable is shown automatically from the section linked by your teacher.
+            </p>
           </div>
-          <div className="min-w-[140px]">
-            <label className="text-sm font-medium text-foreground mb-1 block">Section</label>
-            <Select value={selectedSection} onValueChange={setSelectedSection} disabled={!selectedBranch}>
-              <SelectTrigger><SelectValue placeholder="Select section" /></SelectTrigger>
-              <SelectContent>
-                {sections.map(s => (
-                  <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
+        )}
 
-        {loading ? (
+        {!studentRow ? (
+          <div className="bg-card rounded-xl p-12 card-shadow text-center">
+            <p className="text-4xl mb-4">🔗</p>
+            <p className="text-muted-foreground">Your account isn't linked to a student record yet. Ask your teacher to link your account in the Students roster.</p>
+          </div>
+        ) : loading ? (
           <div className="bg-card rounded-xl p-12 card-shadow text-center">
             <p className="text-muted-foreground">Loading timetable...</p>
           </div>
         ) : entries.length === 0 ? (
           <div className="bg-card rounded-xl p-12 card-shadow text-center">
             <p className="text-4xl mb-4">🎓</p>
-            <p className="text-muted-foreground">
-              {selectedSection ? 'No timetable generated for this section yet.' : 'Select your branch and section to view timetable.'}
-            </p>
+            <p className="text-muted-foreground">No timetable generated for your linked section yet.</p>
           </div>
         ) : (
           <div className="bg-card rounded-xl card-shadow overflow-x-auto">
