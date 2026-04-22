@@ -4,8 +4,9 @@ import { useAuth } from '@/hooks/useAuth';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
-import { LogOut } from 'lucide-react';
+import { LogOut, CalendarDays, ClipboardCheck, FileSpreadsheet } from 'lucide-react';
 
 const SUBJECT_COLORS = [
   { bg: 'hsl(220, 72%, 50%, 0.12)', border: 'hsl(220, 72%, 50%, 0.35)', text: 'hsl(220, 72%, 40%)' },
@@ -17,13 +18,52 @@ const SUBJECT_COLORS = [
 ];
 
 const StudentDashboard = () => {
-  const { signOut } = useAuth();
+  const { user, signOut } = useAuth();
   const [branches, setBranches] = useState<{ id: string; name: string; code: string }[]>([]);
   const [sections, setSections] = useState<{ id: string; name: string }[]>([]);
   const [selectedBranch, setSelectedBranch] = useState('');
   const [selectedSection, setSelectedSection] = useState('');
   const [entries, setEntries] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
+
+  // Student record (linked via user_id) for attendance & marks
+  const [studentRow, setStudentRow] = useState<{ id: string; name: string; roll_no: string; section_id: string } | null>(null);
+  const [attendance, setAttendance] = useState<any[]>([]);
+  const [marks, setMarks] = useState<any[]>([]);
+  const [examTypes, setExamTypes] = useState<{ id: string; name: string; max_marks: number }[]>([]);
+  const [allSubjects, setAllSubjects] = useState<{ id: string; code: string; name: string }[]>([]);
+
+  // Load student row + their attendance / marks (RLS ensures only own data)
+  useEffect(() => {
+    if (!user) return;
+    (async () => {
+      const { data: stu } = await supabase
+        .from('students').select('id, name, roll_no, section_id').eq('user_id', user.id).maybeSingle();
+      if (!stu) return;
+      setStudentRow(stu);
+      const [{ data: att }, { data: mk }, { data: ex }, { data: subs }] = await Promise.all([
+        supabase.from('attendance').select('id, attendance_date, status, subject_id').eq('student_id', stu.id),
+        supabase.from('marks').select('id, marks_obtained, max_marks, subject_id, exam_type_id').eq('student_id', stu.id),
+        supabase.from('exam_types').select('id, name, max_marks').order('display_order'),
+        supabase.from('subjects').select('id, code, name'),
+      ]);
+      setAttendance(att || []);
+      setMarks(mk || []);
+      setExamTypes(ex || []);
+      setAllSubjects(subs || []);
+    })();
+  }, [user]);
+
+  const subjectMap = Object.fromEntries(allSubjects.map(s => [s.id, s]));
+
+  // Group attendance by subject for percentage calculation
+  const attendanceBySubject = attendance.reduce((acc: Record<string, { total: number; present: number }>, a) => {
+    const sid = a.subject_id;
+    if (!acc[sid]) acc[sid] = { total: 0, present: 0 };
+    acc[sid].total += 1;
+    if (a.status === 'present') acc[sid].present += 1;
+    return acc;
+  }, {});
 
   const config = getSchoolConfig();
   const DAYS = config.workingDays;
@@ -69,12 +109,23 @@ const StudentDashboard = () => {
     <div className="min-h-screen bg-background p-6">
       <div className="max-w-6xl mx-auto">
         <div className="flex items-center justify-between mb-6">
-          <PageHeader title="My Class Timetable" subtitle="Select your branch and section" />
+          <PageHeader
+            title="Student Dashboard"
+            subtitle={studentRow ? `${studentRow.name} • Roll ${studentRow.roll_no}` : 'View your timetable, attendance & marks'}
+          />
           <Button variant="outline" size="sm" onClick={signOut}>
             <LogOut className="w-4 h-4 mr-1.5" /> Sign Out
           </Button>
         </div>
 
+        <Tabs defaultValue="timetable" className="w-full">
+          <TabsList className="mb-4">
+            <TabsTrigger value="timetable"><CalendarDays className="w-4 h-4 mr-1.5" />Timetable</TabsTrigger>
+            <TabsTrigger value="attendance"><ClipboardCheck className="w-4 h-4 mr-1.5" />My Attendance</TabsTrigger>
+            <TabsTrigger value="marks"><FileSpreadsheet className="w-4 h-4 mr-1.5" />My Marks</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="timetable">
         <div className="bg-card rounded-xl p-4 card-shadow mb-4 flex flex-wrap gap-4 items-end">
           <div className="min-w-[180px]">
             <label className="text-sm font-medium text-foreground mb-1 block">Branch</label>
@@ -151,6 +202,95 @@ const StudentDashboard = () => {
             </table>
           </div>
         )}
+          </TabsContent>
+
+          <TabsContent value="attendance">
+            {!studentRow ? (
+              <div className="bg-card rounded-xl p-12 card-shadow text-center">
+                <p className="text-4xl mb-4">🔗</p>
+                <p className="text-muted-foreground">Your account isn't linked to a student record yet. Ask your teacher to link your roll number.</p>
+              </div>
+            ) : Object.keys(attendanceBySubject).length === 0 ? (
+              <div className="bg-card rounded-xl p-12 card-shadow text-center">
+                <p className="text-4xl mb-4">📋</p>
+                <p className="text-muted-foreground">No attendance has been recorded for you yet.</p>
+              </div>
+            ) : (
+              <div className="bg-card rounded-xl card-shadow overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="p-3 text-left font-display text-sm text-muted-foreground">Subject</th>
+                      <th className="p-3 text-center font-display text-sm text-muted-foreground">Classes Held</th>
+                      <th className="p-3 text-center font-display text-sm text-muted-foreground">Attended</th>
+                      <th className="p-3 text-right font-display text-sm text-muted-foreground">Percentage</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(Object.entries(attendanceBySubject) as [string, { total: number; present: number }][]).map(([sid, v]) => {
+                      const pct = v.total ? (v.present / v.total) * 100 : 0;
+                      const sub = subjectMap[sid];
+                      return (
+                        <tr key={sid} className="border-b border-border last:border-0">
+                          <td className="p-3 text-sm text-foreground">{sub ? `${sub.code} – ${sub.name}` : 'Unknown'}</td>
+                          <td className="p-3 text-center text-sm">{v.total}</td>
+                          <td className="p-3 text-center text-sm">{v.present}</td>
+                          <td className={`p-3 text-right text-sm font-semibold ${pct < 75 ? 'text-destructive' : 'text-foreground'}`}>
+                            {pct.toFixed(1)}%
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="marks">
+            {!studentRow ? (
+              <div className="bg-card rounded-xl p-12 card-shadow text-center">
+                <p className="text-4xl mb-4">🔗</p>
+                <p className="text-muted-foreground">Your account isn't linked to a student record yet.</p>
+              </div>
+            ) : marks.length === 0 ? (
+              <div className="bg-card rounded-xl p-12 card-shadow text-center">
+                <p className="text-4xl mb-4">📝</p>
+                <p className="text-muted-foreground">Your teacher hasn't published any marks yet.</p>
+              </div>
+            ) : (
+              <div className="bg-card rounded-xl card-shadow overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="p-3 text-left font-display text-sm text-muted-foreground">Subject</th>
+                      <th className="p-3 text-left font-display text-sm text-muted-foreground">Exam</th>
+                      <th className="p-3 text-right font-display text-sm text-muted-foreground">Marks</th>
+                      <th className="p-3 text-right font-display text-sm text-muted-foreground">Percentage</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {marks.map(m => {
+                      const sub = subjectMap[m.subject_id];
+                      const ex = examTypes.find(e => e.id === m.exam_type_id);
+                      const pct = m.max_marks ? (Number(m.marks_obtained) / m.max_marks) * 100 : 0;
+                      return (
+                        <tr key={m.id} className="border-b border-border last:border-0">
+                          <td className="p-3 text-sm text-foreground">{sub ? `${sub.code} – ${sub.name}` : 'Unknown'}</td>
+                          <td className="p-3 text-sm text-muted-foreground">{ex?.name || '—'}</td>
+                          <td className="p-3 text-right text-sm font-semibold text-foreground">{m.marks_obtained} / {m.max_marks}</td>
+                          <td className={`p-3 text-right text-sm font-semibold ${pct < 40 ? 'text-destructive' : 'text-foreground'}`}>
+                            {pct.toFixed(1)}%
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
       </div>
     </div>
   );
