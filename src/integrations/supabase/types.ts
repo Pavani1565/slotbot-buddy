@@ -180,7 +180,15 @@ export type Database = {
           name?: string
           user_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "faculty_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "auth_users_basic"
+            referencedColumns: ["user_id"]
+          },
+        ]
       }
       faculty_availability: {
         Row: {
@@ -332,7 +340,15 @@ export type Database = {
           updated_at?: string
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "profiles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "auth_users_basic"
+            referencedColumns: ["user_id"]
+          },
+        ]
       }
       rooms: {
         Row: {
@@ -417,6 +433,13 @@ export type Database = {
             referencedRelation: "sections"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "student_sections_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "auth_users_basic"
+            referencedColumns: ["user_id"]
+          },
         ]
       }
       students: {
@@ -426,6 +449,8 @@ export type Database = {
           name: string
           roll_no: string
           section_id: string
+          show_attendance: boolean
+          show_marks: boolean
           user_id: string | null
         }
         Insert: {
@@ -434,6 +459,8 @@ export type Database = {
           name: string
           roll_no: string
           section_id: string
+          show_attendance?: boolean
+          show_marks?: boolean
           user_id?: string | null
         }
         Update: {
@@ -442,6 +469,8 @@ export type Database = {
           name?: string
           roll_no?: string
           section_id?: string
+          show_attendance?: boolean
+          show_marks?: boolean
           user_id?: string | null
         }
         Relationships: []
@@ -618,11 +647,33 @@ export type Database = {
           role?: Database["public"]["Enums"]["app_role"]
           user_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "user_roles_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: true
+            referencedRelation: "auth_users_basic"
+            referencedColumns: ["user_id"]
+          },
+        ]
       }
     }
     Views: {
-      [_ in never]: never
+      auth_users_basic: {
+        Row: {
+          email: string | null
+          user_id: string | null
+        }
+        Insert: {
+          email?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          email?: string | null
+          user_id?: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       has_role: {
