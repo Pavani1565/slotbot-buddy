@@ -27,7 +27,10 @@ const StudentDashboard = () => {
   const [loading, setLoading] = useState(false);
 
   // Student record (linked via user_id) for attendance & marks
-  const [studentRow, setStudentRow] = useState<{ id: string; name: string; roll_no: string; section_id: string } | null>(null);
+  const [studentRow, setStudentRow] = useState<{
+    id: string; name: string; roll_no: string; section_id: string;
+    show_attendance: boolean; show_marks: boolean;
+  } | null>(null);
   const [attendance, setAttendance] = useState<any[]>([]);
   const [marks, setMarks] = useState<any[]>([]);
   const [examTypes, setExamTypes] = useState<{ id: string; name: string; max_marks: number }[]>([]);
@@ -38,7 +41,7 @@ const StudentDashboard = () => {
     if (!user) return;
     (async () => {
       const { data: stu } = await supabase
-        .from('students').select('id, name, roll_no, section_id').eq('user_id', user.id).maybeSingle();
+        .from('students').select('id, name, roll_no, section_id, show_attendance, show_marks').eq('user_id', user.id).maybeSingle();
       if (!stu) return;
       setStudentRow(stu);
       const [{ data: att }, { data: mk }, { data: ex }, { data: subs }] = await Promise.all([
@@ -210,6 +213,11 @@ const StudentDashboard = () => {
                 <p className="text-4xl mb-4">🔗</p>
                 <p className="text-muted-foreground">Your account isn't linked to a student record yet. Ask your teacher to link your roll number.</p>
               </div>
+            ) : !studentRow.show_attendance ? (
+              <div className="bg-card rounded-xl p-12 card-shadow text-center">
+                <p className="text-4xl mb-4">🔒</p>
+                <p className="text-muted-foreground">Your teacher hasn't released attendance for viewing yet.</p>
+              </div>
             ) : Object.keys(attendanceBySubject).length === 0 ? (
               <div className="bg-card rounded-xl p-12 card-shadow text-center">
                 <p className="text-4xl mb-4">📋</p>
@@ -252,6 +260,11 @@ const StudentDashboard = () => {
               <div className="bg-card rounded-xl p-12 card-shadow text-center">
                 <p className="text-4xl mb-4">🔗</p>
                 <p className="text-muted-foreground">Your account isn't linked to a student record yet.</p>
+              </div>
+            ) : !studentRow.show_marks ? (
+              <div className="bg-card rounded-xl p-12 card-shadow text-center">
+                <p className="text-4xl mb-4">🔒</p>
+                <p className="text-muted-foreground">Your teacher hasn't released marks for viewing yet.</p>
               </div>
             ) : marks.length === 0 ? (
               <div className="bg-card rounded-xl p-12 card-shadow text-center">

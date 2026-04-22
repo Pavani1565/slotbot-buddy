@@ -4,31 +4,44 @@ import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { toast } from '@/hooks/use-toast';
-import { Plus, Trash2, Users } from 'lucide-react';
+import { Plus, Trash2, Users, Link2, Link2Off } from 'lucide-react';
 
 interface Branch { id: string; code: string; name: string; }
 interface Section { id: string; name: string; branch_id: string; }
-interface Student { id: string; section_id: string; roll_no: string; name: string; }
+interface Student {
+  id: string;
+  section_id: string;
+  roll_no: string;
+  name: string;
+  user_id: string | null;
+  show_attendance: boolean;
+  show_marks: boolean;
+}
+interface AuthUser { user_id: string; email: string | null; }
 
 const StudentsPage = () => {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
+  const [authUsers, setAuthUsers] = useState<AuthUser[]>([]);
   const [selectedBranch, setSelectedBranch] = useState('');
   const [selectedSection, setSelectedSection] = useState('');
   const [rollNo, setRollNo] = useState('');
   const [name, setName] = useState('');
 
   const fetchAll = async () => {
-    const [b, s, st] = await Promise.all([
+    const [b, s, st, au] = await Promise.all([
       supabase.from('branches').select('*').order('code'),
       supabase.from('sections').select('*').order('name'),
       supabase.from('students').select('*').order('roll_no'),
+      (supabase as any).from('auth_users_basic').select('user_id, email'),
     ]);
     if (b.data) setBranches(b.data);
     if (s.data) setSections(s.data);
-    if (st.data) setStudents(st.data);
+    if (st.data) setStudents(st.data as Student[]);
+    if (au.data) setAuthUsers(au.data as unknown as AuthUser[]);
   };
 
   useEffect(() => { fetchAll(); }, []);
@@ -59,6 +72,18 @@ const StudentsPage = () => {
     await supabase.from('students').delete().eq('id', id);
     fetchAll();
   };
+
+  const updateStudent = async (id: string, patch: Partial<Pick<Student, 'user_id' | 'show_attendance' | 'show_marks'>>) => {
+    const { error } = await supabase.from('students').update(patch).eq('id', id);
+    if (error) {
+      toast({ title: 'Error', description: error.message, variant: 'destructive' });
+      return;
+    }
+    fetchAll();
+  };
+
+  // Build a set of user_ids already linked, so the dropdown can hide them from other rows
+  const linkedUserIds = new Set(students.filter(s => s.user_id).map(s => s.user_id as string));
 
   return (
     <div className="min-h-screen bg-background p-6">
@@ -98,16 +123,62 @@ const StudentsPage = () => {
             <p className="text-sm text-muted-foreground">No students. Pick a section above and add some.</p>
           ) : (
             <div className="space-y-2">
-              {filteredStudents.map(s => (
-                <div key={s.id} className="flex items-center justify-between p-3 bg-muted/30 rounded-lg">
-                  <div>
-                    <p className="text-sm font-medium text-foreground">{s.roll_no} — {s.name}</p>
+              {filteredStudents.map(s => {
+                const linkedEmail = authUsers.find(u => u.user_id === s.user_id)?.email;
+                return (
+                  <div key={s.id} className="p-3 bg-muted/30 rounded-lg space-y-3">
+                    <div className="flex items-center justify-between gap-3 flex-wrap">
+                      <div className="min-w-[160px]">
+                        <p className="text-sm font-medium text-foreground">{s.roll_no} — {s.name}</p>
+                        <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+                          {s.user_id ? (
+                            <><Link2 className="w-3 h-3" /> {linkedEmail || 'Linked account'}</>
+                          ) : (
+                            <><Link2Off className="w-3 h-3" /> Not linked</>
+                          )}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <Select
+                          value={s.user_id ?? 'none'}
+                          onValueChange={v => updateStudent(s.id, { user_id: v === 'none' ? null : v })}
+                        >
+                          <SelectTrigger className="w-[220px] h-8 text-xs">
+                            <SelectValue placeholder="Link account…" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="none">— Not linked —</SelectItem>
+                            {authUsers
+                              .filter(u => u.user_id === s.user_id || !linkedUserIds.has(u.user_id))
+                              .map(u => (
+                                <SelectItem key={u.user_id} value={u.user_id}>
+                                  {u.email || u.user_id.slice(0, 8)}
+                                </SelectItem>
+                              ))}
+                          </SelectContent>
+                        </Select>
+                        <label className="flex items-center gap-2 text-xs text-foreground">
+                          <Switch
+                            checked={s.show_attendance}
+                            onCheckedChange={v => updateStudent(s.id, { show_attendance: v })}
+                          />
+                          Attendance
+                        </label>
+                        <label className="flex items-center gap-2 text-xs text-foreground">
+                          <Switch
+                            checked={s.show_marks}
+                            onCheckedChange={v => updateStudent(s.id, { show_marks: v })}
+                          />
+                          Marks
+                        </label>
+                        <Button variant="ghost" size="sm" onClick={() => handleDelete(s.id)}>
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    </div>
                   </div>
-                  <Button variant="ghost" size="sm" onClick={() => handleDelete(s.id)}>
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
