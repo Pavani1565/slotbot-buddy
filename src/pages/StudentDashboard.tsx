@@ -109,12 +109,23 @@ const StudentDashboard = () => {
     <div className="min-h-screen bg-background p-6">
       <div className="max-w-6xl mx-auto">
         <div className="flex items-center justify-between mb-6">
-          <PageHeader title="My Class Timetable" subtitle="Select your branch and section" />
+          <PageHeader
+            title="Student Dashboard"
+            subtitle={studentRow ? `${studentRow.name} • Roll ${studentRow.roll_no}` : 'View your timetable, attendance & marks'}
+          />
           <Button variant="outline" size="sm" onClick={signOut}>
             <LogOut className="w-4 h-4 mr-1.5" /> Sign Out
           </Button>
         </div>
 
+        <Tabs defaultValue="timetable" className="w-full">
+          <TabsList className="mb-4">
+            <TabsTrigger value="timetable"><CalendarDays className="w-4 h-4 mr-1.5" />Timetable</TabsTrigger>
+            <TabsTrigger value="attendance"><ClipboardCheck className="w-4 h-4 mr-1.5" />My Attendance</TabsTrigger>
+            <TabsTrigger value="marks"><FileSpreadsheet className="w-4 h-4 mr-1.5" />My Marks</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="timetable">
         <div className="bg-card rounded-xl p-4 card-shadow mb-4 flex flex-wrap gap-4 items-end">
           <div className="min-w-[180px]">
             <label className="text-sm font-medium text-foreground mb-1 block">Branch</label>
