@@ -4,8 +4,9 @@ import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from '@/hooks/use-toast';
-import { Calendar, Save, CheckCircle2, XCircle } from 'lucide-react';
+import { Calendar, Save, CheckCircle2, XCircle, History } from 'lucide-react';
 import { getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
 
 interface Section { id: string; name: string; branch_id: string; }
@@ -34,6 +35,11 @@ const AttendancePage = () => {
   const [selectedSlot, setSelectedSlot] = useState('');
   const [statuses, setStatuses] = useState<Record<string, 'present' | 'absent'>>({});
   const [saving, setSaving] = useState(false);
+
+  // History view: all attendance ever recorded for the selected section
+  const [historyRows, setHistoryRows] = useState<any[]>([]);
+  const [subjectsMap, setSubjectsMap] = useState<Record<string, { code: string; name: string }>>({});
+  const [studentsMap, setStudentsMap] = useState<Record<string, { roll_no: string; name: string }>>({});
 
   const day = dayName(new Date(date + 'T00:00:00'));
   const filteredSections = sections.filter(s => !selectedBranch || s.branch_id === selectedBranch);
@@ -66,14 +72,32 @@ const AttendancePage = () => {
     ]).then(([st, tt]) => {
       if (st.data) {
         setStudents(st.data);
+        setStudentsMap(Object.fromEntries(st.data.map((s: any) => [s.id, { roll_no: s.roll_no, name: s.name }])));
         // default present
         const init: Record<string, 'present' | 'absent'> = {};
         st.data.forEach(s => { init[s.id] = 'present'; });
         setStatuses(init);
       }
-      if (tt.data) setEntries(tt.data as any);
+      if (tt.data) {
+        setEntries(tt.data as any);
+        const sm: Record<string, { code: string; name: string }> = {};
+        (tt.data as any[]).forEach((e: any) => {
+          if (e.subjects) sm[e.subject_id] = e.subjects;
+        });
+        setSubjectsMap(sm);
+      }
     });
   }, [selectedSection]);
+
+  // Load full attendance history for the selected section (all dates, all periods)
+  useEffect(() => {
+    if (!selectedSection) { setHistoryRows([]); return; }
+    supabase.from('attendance').select('*')
+      .eq('section_id', selectedSection)
+      .order('attendance_date', { ascending: false })
+      .order('start_time', { ascending: true })
+      .then(({ data }) => { if (data) setHistoryRows(data); });
+  }, [selectedSection, saving]);
 
   // Load existing attendance if any
   useEffect(() => {
