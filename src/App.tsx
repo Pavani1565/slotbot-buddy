@@ -23,6 +23,7 @@ import StudentsPage from "./pages/StudentsPage";
 import AttendancePage from "./pages/AttendancePage";
 import MarksPage from "./pages/MarksPage";
 import ReportsPage from "./pages/ReportsPage";
+import SharedTimetablePage from "./pages/SharedTimetablePage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -38,6 +39,9 @@ const App = () => (
             <Route path="/" element={<Index />} />
             <Route path="/auth" element={<AuthPage />} />
             <Route path="/role-select" element={<RoleSelectPage />} />
+
+            {/* Public shareable timetable — no auth required */}
+            <Route path="/timetable/share/:sectionId" element={<SharedTimetablePage />} />
 
             {/* Admin/Teacher edit routes */}
             <Route path="/dashboard" element={<ProtectedRoute allowedRoles={['admin']}><Dashboard /></ProtectedRoute>} />
