@@ -19,6 +19,54 @@ const SUBJECT_COLORS = [
   { bg: 'hsl(190, 70%, 45%, 0.12)', border: 'hsl(190, 70%, 45%, 0.35)', text: 'hsl(190, 60%, 30%)' },
 ];
 
+// Extracted OUTSIDE the parent component so React doesn't remount it on every
+// render of StudentDashboard — that remount was stealing focus from the inputs
+// after every keystroke.
+interface SelfLinkCardProps {
+  branches: { id: string; code: string; name: string }[];
+  linkSections: { id: string; name: string; branch_id: string }[];
+  linkBranch: string;
+  setLinkBranch: (v: string) => void;
+  linkSection: string;
+  setLinkSection: (v: string) => void;
+  linkRoll: string;
+  setLinkRoll: (v: string) => void;
+  linking: boolean;
+  onLink: () => void;
+}
+const SelfLinkCard = ({
+  branches, linkSections, linkBranch, setLinkBranch,
+  linkSection, setLinkSection, linkRoll, setLinkRoll, linking, onLink,
+}: SelfLinkCardProps) => (
+  <div className="bg-card rounded-xl p-5 card-shadow mb-4 border border-primary/20">
+    <div className="flex items-center gap-2 mb-1">
+      <Link2 className="w-4 h-4 text-primary" />
+      <p className="text-sm font-semibold text-foreground">Link your account to your roll number</p>
+    </div>
+    <p className="text-xs text-muted-foreground mb-3">
+      Pick your branch & section, then enter your roll number. This unlocks your personal attendance & marks.
+    </p>
+    <div className="grid grid-cols-1 md:grid-cols-3 gap-2 mb-3">
+      <Select value={linkBranch} onValueChange={v => { setLinkBranch(v); setLinkSection(''); }}>
+        <SelectTrigger><SelectValue placeholder="Branch" /></SelectTrigger>
+        <SelectContent>
+          {branches.map(b => <SelectItem key={b.id} value={b.id}>{b.code} — {b.name}</SelectItem>)}
+        </SelectContent>
+      </Select>
+      <Select value={linkSection} onValueChange={setLinkSection} disabled={!linkBranch}>
+        <SelectTrigger><SelectValue placeholder="Section" /></SelectTrigger>
+        <SelectContent>
+          {linkSections.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+        </SelectContent>
+      </Select>
+      <Input placeholder="Your Roll No" value={linkRoll} onChange={e => setLinkRoll(e.target.value)} maxLength={20} />
+    </div>
+    <Button size="sm" onClick={onLink} disabled={linking} className="gap-1.5">
+      <Link2 className="w-4 h-4" /> {linking ? 'Linking…' : 'Link my account'}
+    </Button>
+  </div>
+);
+
 const StudentDashboard = () => {
   const { user, signOut } = useAuth();
   const [linkedSection, setLinkedSection] = useState<{
