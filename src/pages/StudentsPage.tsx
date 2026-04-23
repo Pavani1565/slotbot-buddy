@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { toast } from '@/hooks/use-toast';
-import { Plus, Trash2, Users, Link2, Link2Off, Eye } from 'lucide-react';
+import { Plus, Trash2, Users, Link2, Link2Off, Eye, Share2 } from 'lucide-react';
 
 interface Branch { id: string; code: string; name: string; }
 interface Section { id: string; name: string; branch_id: string; show_attendance: boolean; show_marks: boolean; }
@@ -94,6 +94,17 @@ const StudentsPage = () => {
     fetchAll();
   };
 
+  const copyShareLink = async () => {
+    if (!currentSection) return;
+    const url = `${window.location.origin}/timetable/share/${currentSection.id}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast({ title: 'Link copied!', description: 'Share this with students — no login needed to view.' });
+    } catch {
+      toast({ title: 'Copy failed', description: url, variant: 'destructive' });
+    }
+  };
+
   // Build a set of user_ids already linked, so the dropdown can hide them from other rows
   const linkedUserIds = new Set(students.filter(s => s.user_id).map(s => s.user_id as string));
 
@@ -134,14 +145,19 @@ const StudentsPage = () => {
 
           {currentSection && (
             <div className="mb-4 p-3 rounded-lg border border-primary/20 bg-primary/5">
-              <div className="flex items-center gap-2 mb-2">
-                <Eye className="w-4 h-4 text-primary" />
-                <p className="text-sm font-semibold text-foreground">
-                  Student view permissions for section "{currentSection.name}"
-                </p>
+              <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <Eye className="w-4 h-4 text-primary" />
+                  <p className="text-sm font-semibold text-foreground">
+                    Student view permissions for section "{currentSection.name}"
+                  </p>
+                </div>
+                <Button size="sm" variant="outline" className="gap-1.5 h-8" onClick={copyShareLink}>
+                  <Share2 className="w-3.5 h-3.5" /> Copy share link
+                </Button>
               </div>
               <p className="text-xs text-muted-foreground mb-3">
-                When enabled, all linked students in this section can view their own records on their dashboard.
+                Share link opens a public, read-only timetable for this section (no login required). Toggles below control whether linked students see their own attendance & marks.
               </p>
               <div className="flex flex-wrap gap-6">
                 <label className="flex items-center gap-2 text-sm text-foreground">
