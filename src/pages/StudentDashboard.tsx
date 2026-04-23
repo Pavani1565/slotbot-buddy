@@ -281,7 +281,7 @@ const StudentDashboard = () => {
 
         {!studentRow ? (
           <>
-            <SelfLinkCard />
+            <SelfLinkCard {...selfLinkProps} />
             <div className="bg-card rounded-xl p-4 card-shadow mb-4">
               <p className="text-sm font-medium text-foreground mb-1">Browse any class timetable</p>
               <p className="text-xs text-muted-foreground mb-3">
@@ -406,7 +406,7 @@ const StudentDashboard = () => {
 
           <TabsContent value="attendance">
             {!studentRow ? (
-              <SelfLinkCard />
+              <SelfLinkCard {...selfLinkProps} />
             ) : !sectionPerms.show_attendance ? (
               <div className="bg-card rounded-xl p-12 card-shadow text-center">
                 <p className="text-4xl mb-4">🔒</p>
@@ -451,7 +451,7 @@ const StudentDashboard = () => {
 
           <TabsContent value="marks">
             {!studentRow ? (
-              <SelfLinkCard />
+              <SelfLinkCard {...selfLinkProps} />
             ) : !sectionPerms.show_marks ? (
               <div className="bg-card rounded-xl p-12 card-shadow text-center">
                 <p className="text-4xl mb-4">🔒</p>
