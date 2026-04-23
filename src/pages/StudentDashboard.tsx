@@ -104,6 +104,23 @@ const StudentDashboard = () => {
     })();
   }, [user]);
 
+  // Load timetable for browsed section (when student isn't linked)
+  useEffect(() => {
+    if (!browseSection) { setBrowseEntries([]); return; }
+    (async () => {
+      const { data } = await supabase
+        .from('timetable_entries')
+        .select(`
+          id, day, start_time, end_time,
+          subjects:subject_id(code, name, color_index),
+          faculty:faculty_id(name),
+          rooms:room_id(name)
+        `)
+        .eq('section_id', browseSection);
+      setBrowseEntries(data || []);
+    })();
+  }, [browseSection]);
+
   const subjectMap = Object.fromEntries(allSubjects.map(s => [s.id, s]));
 
   // Group attendance by subject for percentage calculation
