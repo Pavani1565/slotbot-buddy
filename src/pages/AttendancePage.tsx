@@ -4,8 +4,9 @@ import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { toast } from '@/hooks/use-toast';
-import { Calendar, Save, CheckCircle2, XCircle } from 'lucide-react';
+import { Calendar, Save, CheckCircle2, XCircle, History } from 'lucide-react';
 import { getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
 
 interface Section { id: string; name: string; branch_id: string; }
@@ -34,6 +35,11 @@ const AttendancePage = () => {
   const [selectedSlot, setSelectedSlot] = useState('');
   const [statuses, setStatuses] = useState<Record<string, 'present' | 'absent'>>({});
   const [saving, setSaving] = useState(false);
+
+  // History view: all attendance ever recorded for the selected section
+  const [historyRows, setHistoryRows] = useState<any[]>([]);
+  const [subjectsMap, setSubjectsMap] = useState<Record<string, { code: string; name: string }>>({});
+  const [studentsMap, setStudentsMap] = useState<Record<string, { roll_no: string; name: string }>>({});
 
   const day = dayName(new Date(date + 'T00:00:00'));
   const filteredSections = sections.filter(s => !selectedBranch || s.branch_id === selectedBranch);
@@ -66,14 +72,32 @@ const AttendancePage = () => {
     ]).then(([st, tt]) => {
       if (st.data) {
         setStudents(st.data);
+        setStudentsMap(Object.fromEntries(st.data.map((s: any) => [s.id, { roll_no: s.roll_no, name: s.name }])));
         // default present
         const init: Record<string, 'present' | 'absent'> = {};
         st.data.forEach(s => { init[s.id] = 'present'; });
         setStatuses(init);
       }
-      if (tt.data) setEntries(tt.data as any);
+      if (tt.data) {
+        setEntries(tt.data as any);
+        const sm: Record<string, { code: string; name: string }> = {};
+        (tt.data as any[]).forEach((e: any) => {
+          if (e.subjects) sm[e.subject_id] = e.subjects;
+        });
+        setSubjectsMap(sm);
+      }
     });
   }, [selectedSection]);
+
+  // Load full attendance history for the selected section (all dates, all periods)
+  useEffect(() => {
+    if (!selectedSection) { setHistoryRows([]); return; }
+    supabase.from('attendance').select('*')
+      .eq('section_id', selectedSection)
+      .order('attendance_date', { ascending: false })
+      .order('start_time', { ascending: true })
+      .then(({ data }) => { if (data) setHistoryRows(data); });
+  }, [selectedSection, saving]);
 
   // Load existing attendance if any
   useEffect(() => {
@@ -140,7 +164,12 @@ const AttendancePage = () => {
     <div className="min-h-screen bg-background p-6">
       <div className="max-w-5xl mx-auto">
         <PageHeader title="Mark Attendance" subtitle="Per-period attendance linked to the timetable" backTo="/teacher" />
-
+        <Tabs defaultValue="mark" className="w-full">
+          <TabsList className="mb-4">
+            <TabsTrigger value="mark"><CheckCircle2 className="w-4 h-4 mr-1.5" />Mark</TabsTrigger>
+            <TabsTrigger value="history"><History className="w-4 h-4 mr-1.5" />History</TabsTrigger>
+          </TabsList>
+          <TabsContent value="mark">
         <div className="bg-card rounded-xl p-6 card-shadow mb-6">
           <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
             <div>
@@ -232,6 +261,62 @@ const AttendancePage = () => {
             </div>
           </div>
         )}
+          </TabsContent>
+
+          <TabsContent value="history">
+            {!selectedSection ? (
+              <div className="bg-card rounded-xl p-12 card-shadow text-center">
+                <p className="text-muted-foreground">Pick a branch & section above (in the Mark tab) to view history.</p>
+              </div>
+            ) : historyRows.length === 0 ? (
+              <div className="bg-card rounded-xl p-12 card-shadow text-center">
+                <p className="text-muted-foreground">No attendance has been recorded for this section yet.</p>
+              </div>
+            ) : (
+              <div className="bg-card rounded-xl card-shadow overflow-x-auto">
+                <div className="p-4 border-b border-border">
+                  <p className="text-sm text-muted-foreground">
+                    Showing all <strong className="text-foreground">{historyRows.length}</strong> attendance records for this section (most recent first).
+                  </p>
+                </div>
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="p-3 text-left text-xs font-display text-muted-foreground">Date</th>
+                      <th className="p-3 text-left text-xs font-display text-muted-foreground">Day</th>
+                      <th className="p-3 text-left text-xs font-display text-muted-foreground">Period</th>
+                      <th className="p-3 text-left text-xs font-display text-muted-foreground">Subject</th>
+                      <th className="p-3 text-left text-xs font-display text-muted-foreground">Roll</th>
+                      <th className="p-3 text-left text-xs font-display text-muted-foreground">Student</th>
+                      <th className="p-3 text-center text-xs font-display text-muted-foreground">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {historyRows.map(r => {
+                      const sub = subjectsMap[r.subject_id];
+                      const stu = studentsMap[r.student_id];
+                      return (
+                        <tr key={r.id} className="border-b border-border last:border-0">
+                          <td className="p-3 text-sm">{r.attendance_date}</td>
+                          <td className="p-3 text-sm text-muted-foreground">{r.day}</td>
+                          <td className="p-3 text-sm">{r.start_time}–{r.end_time}</td>
+                          <td className="p-3 text-sm">{sub ? `${sub.code}` : '—'}</td>
+                          <td className="p-3 text-sm">{stu?.roll_no || '—'}</td>
+                          <td className="p-3 text-sm">{stu?.name || '—'}</td>
+                          <td className="p-3 text-sm text-center">
+                            {r.status === 'present'
+                              ? <span className="inline-flex items-center gap-1 text-primary font-medium"><CheckCircle2 className="w-3.5 h-3.5" /> Present</span>
+                              : <span className="inline-flex items-center gap-1 text-destructive font-medium"><XCircle className="w-3.5 h-3.5" /> Absent</span>}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
       </div>
     </div>
   );
