@@ -50,6 +50,12 @@ const StudentDashboard = () => {
   const [browseSection, setBrowseSection] = useState('');
   const [browseEntries, setBrowseEntries] = useState<any[]>([]);
 
+  // Self-link form state — student claims their own roster row by roll no
+  const [linkBranch, setLinkBranch] = useState('');
+  const [linkSection, setLinkSection] = useState('');
+  const [linkRoll, setLinkRoll] = useState('');
+  const [linking, setLinking] = useState(false);
+
   // Load student row + their attendance / marks (RLS ensures only own data)
   useEffect(() => {
     if (!user) return;
