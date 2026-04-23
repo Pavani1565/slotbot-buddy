@@ -240,35 +240,12 @@ const StudentDashboard = () => {
     setTimeout(() => window.location.reload(), 800);
   };
 
-  const SelfLinkCard = () => (
-    <div className="bg-card rounded-xl p-5 card-shadow mb-4 border border-primary/20">
-      <div className="flex items-center gap-2 mb-1">
-        <Link2 className="w-4 h-4 text-primary" />
-        <p className="text-sm font-semibold text-foreground">Link your account to your roll number</p>
-      </div>
-      <p className="text-xs text-muted-foreground mb-3">
-        Pick your branch & section, then enter your roll number. This unlocks your personal attendance & marks.
-      </p>
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-2 mb-3">
-        <Select value={linkBranch} onValueChange={v => { setLinkBranch(v); setLinkSection(''); }}>
-          <SelectTrigger><SelectValue placeholder="Branch" /></SelectTrigger>
-          <SelectContent>
-            {branches.map(b => <SelectItem key={b.id} value={b.id}>{b.code} — {b.name}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={linkSection} onValueChange={setLinkSection} disabled={!linkBranch}>
-          <SelectTrigger><SelectValue placeholder="Section" /></SelectTrigger>
-          <SelectContent>
-            {linkSections.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Input placeholder="Your Roll No" value={linkRoll} onChange={e => setLinkRoll(e.target.value)} maxLength={20} />
-      </div>
-      <Button size="sm" onClick={handleSelfLink} disabled={linking} className="gap-1.5">
-        <Link2 className="w-4 h-4" /> {linking ? 'Linking…' : 'Link my account'}
-      </Button>
-    </div>
-  );
+  // Props bundle for the extracted SelfLinkCard
+  const selfLinkProps = {
+    branches, linkSections, linkBranch, setLinkBranch,
+    linkSection, setLinkSection, linkRoll, setLinkRoll,
+    linking, onLink: handleSelfLink,
+  };
 
   return (
     <div className="min-h-screen bg-background p-6">
