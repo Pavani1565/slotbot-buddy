@@ -41,11 +41,26 @@ const StudentDashboard = () => {
   const [examTypes, setExamTypes] = useState<{ id: string; name: string; max_marks: number }[]>([]);
   const [allSubjects, setAllSubjects] = useState<{ id: string; code: string; name: string }[]>([]);
 
+  // Browseable section list for timetable (works even without linking)
+  const [branches, setBranches] = useState<{ id: string; code: string; name: string }[]>([]);
+  const [allSections, setAllSections] = useState<{ id: string; name: string; branch_id: string }[]>([]);
+  const [browseBranch, setBrowseBranch] = useState('');
+  const [browseSection, setBrowseSection] = useState('');
+  const [browseEntries, setBrowseEntries] = useState<any[]>([]);
+
   // Load student row + their attendance / marks (RLS ensures only own data)
   useEffect(() => {
     if (!user) return;
     (async () => {
       setLoading(true);
+      // Always load branches + sections so unlinked students can still view a timetable
+      const [{ data: br }, { data: secs }] = await Promise.all([
+        supabase.from('branches').select('id, code, name').order('code'),
+        supabase.from('sections').select('id, name, branch_id').order('name'),
+      ]);
+      setBranches(br || []);
+      setAllSections(secs || []);
+
       const { data: stu } = await supabase
         .from('students').select('id, name, roll_no, section_id').eq('user_id', user.id).maybeSingle();
       if (!stu) {
