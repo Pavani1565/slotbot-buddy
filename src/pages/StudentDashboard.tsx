@@ -4,6 +4,7 @@ import { useAuth } from '@/hooks/useAuth';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
 import { LogOut, CalendarDays, ClipboardCheck, FileSpreadsheet } from 'lucide-react';
 
