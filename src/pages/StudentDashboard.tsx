@@ -5,8 +5,10 @@ import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Input } from '@/components/ui/input';
+import { toast } from '@/hooks/use-toast';
 import { getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
-import { LogOut, CalendarDays, ClipboardCheck, FileSpreadsheet } from 'lucide-react';
+import { LogOut, CalendarDays, ClipboardCheck, FileSpreadsheet, LinkIcon } from 'lucide-react';
 
 const SUBJECT_COLORS = [
   { bg: 'hsl(220, 72%, 50%, 0.12)', border: 'hsl(220, 72%, 50%, 0.35)', text: 'hsl(220, 72%, 40%)' },
