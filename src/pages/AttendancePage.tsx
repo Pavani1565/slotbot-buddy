@@ -261,6 +261,62 @@ const AttendancePage = () => {
             </div>
           </div>
         )}
+          </TabsContent>
+
+          <TabsContent value="history">
+            {!selectedSection ? (
+              <div className="bg-card rounded-xl p-12 card-shadow text-center">
+                <p className="text-muted-foreground">Pick a branch & section above (in the Mark tab) to view history.</p>
+              </div>
+            ) : historyRows.length === 0 ? (
+              <div className="bg-card rounded-xl p-12 card-shadow text-center">
+                <p className="text-muted-foreground">No attendance has been recorded for this section yet.</p>
+              </div>
+            ) : (
+              <div className="bg-card rounded-xl card-shadow overflow-x-auto">
+                <div className="p-4 border-b border-border">
+                  <p className="text-sm text-muted-foreground">
+                    Showing all <strong className="text-foreground">{historyRows.length}</strong> attendance records for this section (most recent first).
+                  </p>
+                </div>
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="p-3 text-left text-xs font-display text-muted-foreground">Date</th>
+                      <th className="p-3 text-left text-xs font-display text-muted-foreground">Day</th>
+                      <th className="p-3 text-left text-xs font-display text-muted-foreground">Period</th>
+                      <th className="p-3 text-left text-xs font-display text-muted-foreground">Subject</th>
+                      <th className="p-3 text-left text-xs font-display text-muted-foreground">Roll</th>
+                      <th className="p-3 text-left text-xs font-display text-muted-foreground">Student</th>
+                      <th className="p-3 text-center text-xs font-display text-muted-foreground">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {historyRows.map(r => {
+                      const sub = subjectsMap[r.subject_id];
+                      const stu = studentsMap[r.student_id];
+                      return (
+                        <tr key={r.id} className="border-b border-border last:border-0">
+                          <td className="p-3 text-sm">{r.attendance_date}</td>
+                          <td className="p-3 text-sm text-muted-foreground">{r.day}</td>
+                          <td className="p-3 text-sm">{r.start_time}–{r.end_time}</td>
+                          <td className="p-3 text-sm">{sub ? `${sub.code}` : '—'}</td>
+                          <td className="p-3 text-sm">{stu?.roll_no || '—'}</td>
+                          <td className="p-3 text-sm">{stu?.name || '—'}</td>
+                          <td className="p-3 text-sm text-center">
+                            {r.status === 'present'
+                              ? <span className="inline-flex items-center gap-1 text-primary font-medium"><CheckCircle2 className="w-3.5 h-3.5" /> Present</span>
+                              : <span className="inline-flex items-center gap-1 text-destructive font-medium"><XCircle className="w-3.5 h-3.5" /> Absent</span>}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
       </div>
     </div>
   );
