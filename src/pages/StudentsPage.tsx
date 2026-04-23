@@ -145,14 +145,19 @@ const StudentsPage = () => {
 
           {currentSection && (
             <div className="mb-4 p-3 rounded-lg border border-primary/20 bg-primary/5">
-              <div className="flex items-center gap-2 mb-2">
-                <Eye className="w-4 h-4 text-primary" />
-                <p className="text-sm font-semibold text-foreground">
-                  Student view permissions for section "{currentSection.name}"
-                </p>
+              <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <Eye className="w-4 h-4 text-primary" />
+                  <p className="text-sm font-semibold text-foreground">
+                    Student view permissions for section "{currentSection.name}"
+                  </p>
+                </div>
+                <Button size="sm" variant="outline" className="gap-1.5 h-8" onClick={copyShareLink}>
+                  <Share2 className="w-3.5 h-3.5" /> Copy share link
+                </Button>
               </div>
               <p className="text-xs text-muted-foreground mb-3">
-                When enabled, all linked students in this section can view their own records on their dashboard.
+                Share link opens a public, read-only timetable for this section (no login required). Toggles below control whether linked students see their own attendance & marks.
               </p>
               <div className="flex flex-wrap gap-6">
                 <label className="flex items-center gap-2 text-sm text-foreground">
