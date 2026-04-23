@@ -164,7 +164,12 @@ const AttendancePage = () => {
     <div className="min-h-screen bg-background p-6">
       <div className="max-w-5xl mx-auto">
         <PageHeader title="Mark Attendance" subtitle="Per-period attendance linked to the timetable" backTo="/teacher" />
-
+        <Tabs defaultValue="mark" className="w-full">
+          <TabsList className="mb-4">
+            <TabsTrigger value="mark"><CheckCircle2 className="w-4 h-4 mr-1.5" />Mark</TabsTrigger>
+            <TabsTrigger value="history"><History className="w-4 h-4 mr-1.5" />History</TabsTrigger>
+          </TabsList>
+          <TabsContent value="mark">
         <div className="bg-card rounded-xl p-6 card-shadow mb-6">
           <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
             <div>
