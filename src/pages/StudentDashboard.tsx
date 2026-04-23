@@ -151,8 +151,76 @@ const StudentDashboard = () => {
     browseEntries.find((e: any) => e.day === day && e.start_time === slotStart);
 
   const filteredBrowseSections = allSections.filter(s => !browseBranch || s.branch_id === browseBranch);
+  const linkSections = allSections.filter(s => !linkBranch || s.branch_id === linkBranch);
 
   const getColor = (idx: number) => SUBJECT_COLORS[idx % SUBJECT_COLORS.length];
+
+  const handleSelfLink = async () => {
+    if (!user) return;
+    if (!linkSection || !linkRoll.trim()) {
+      toast({ title: 'Missing info', description: 'Pick your branch & section and enter your roll number.', variant: 'destructive' });
+      return;
+    }
+    setLinking(true);
+    // Find the unlinked roster row that matches section + roll no
+    const { data: row, error: findErr } = await supabase
+      .from('students')
+      .select('id, user_id, name')
+      .eq('section_id', linkSection)
+      .eq('roll_no', linkRoll.trim())
+      .maybeSingle();
+    if (findErr || !row) {
+      setLinking(false);
+      toast({ title: 'No matching roll number', description: 'Ask your teacher to add your roll number to the roster.', variant: 'destructive' });
+      return;
+    }
+    if (row.user_id && row.user_id !== user.id) {
+      setLinking(false);
+      toast({ title: 'Already claimed', description: 'This roll number is already linked to another account.', variant: 'destructive' });
+      return;
+    }
+    const { error: updErr } = await supabase
+      .from('students')
+      .update({ user_id: user.id })
+      .eq('id', row.id);
+    setLinking(false);
+    if (updErr) {
+      toast({ title: 'Could not link', description: updErr.message, variant: 'destructive' });
+      return;
+    }
+    toast({ title: 'Linked!', description: `Welcome, ${row.name}. Reloading…` });
+    setTimeout(() => window.location.reload(), 800);
+  };
+
+  const SelfLinkCard = () => (
+    <div className="bg-card rounded-xl p-5 card-shadow mb-4 border border-primary/20">
+      <div className="flex items-center gap-2 mb-1">
+        <Link2 className="w-4 h-4 text-primary" />
+        <p className="text-sm font-semibold text-foreground">Link your account to your roll number</p>
+      </div>
+      <p className="text-xs text-muted-foreground mb-3">
+        Pick your branch & section, then enter your roll number. This unlocks your personal attendance & marks.
+      </p>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-2 mb-3">
+        <Select value={linkBranch} onValueChange={v => { setLinkBranch(v); setLinkSection(''); }}>
+          <SelectTrigger><SelectValue placeholder="Branch" /></SelectTrigger>
+          <SelectContent>
+            {branches.map(b => <SelectItem key={b.id} value={b.id}>{b.code} — {b.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={linkSection} onValueChange={setLinkSection} disabled={!linkBranch}>
+          <SelectTrigger><SelectValue placeholder="Section" /></SelectTrigger>
+          <SelectContent>
+            {linkSections.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Input placeholder="Your Roll No" value={linkRoll} onChange={e => setLinkRoll(e.target.value)} maxLength={20} />
+      </div>
+      <Button size="sm" onClick={handleSelfLink} disabled={linking} className="gap-1.5">
+        <Link2 className="w-4 h-4" /> {linking ? 'Linking…' : 'Link my account'}
+      </Button>
+    </div>
+  );
 
   return (
     <div className="min-h-screen bg-background p-6">
