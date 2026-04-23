@@ -139,6 +139,11 @@ const StudentDashboard = () => {
   const getEntry = (day: string, slotStart: string) =>
     entries.find((e: any) => e.day === day && e.start_time === slotStart);
 
+  const getBrowseEntry = (day: string, slotStart: string) =>
+    browseEntries.find((e: any) => e.day === day && e.start_time === slotStart);
+
+  const filteredBrowseSections = allSections.filter(s => !browseBranch || s.branch_id === browseBranch);
+
   const getColor = (idx: number) => SUBJECT_COLORS[idx % SUBJECT_COLORS.length];
 
   return (
