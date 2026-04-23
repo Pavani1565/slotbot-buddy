@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { toast } from '@/hooks/use-toast';
-import { Plus, Trash2, Users, Link2, Link2Off, Eye } from 'lucide-react';
+import { Plus, Trash2, Users, Link2, Link2Off, Eye, Share2 } from 'lucide-react';
 
 interface Branch { id: string; code: string; name: string; }
 interface Section { id: string; name: string; branch_id: string; show_attendance: boolean; show_marks: boolean; }
@@ -92,6 +92,17 @@ const StudentsPage = () => {
     }
     toast({ title: 'Visibility updated' });
     fetchAll();
+  };
+
+  const copyShareLink = async () => {
+    if (!currentSection) return;
+    const url = `${window.location.origin}/timetable/share/${currentSection.id}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast({ title: 'Link copied!', description: 'Share this with students — no login needed to view.' });
+    } catch {
+      toast({ title: 'Copy failed', description: url, variant: 'destructive' });
+    }
   };
 
   // Build a set of user_ids already linked, so the dropdown can hide them from other rows
