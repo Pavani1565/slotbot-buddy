@@ -1,4 +1,4 @@
-import { Users, BookOpen, Building, FlaskConical, CalendarClock, UserX, Table, Settings, ArrowLeft, LogOut, GitBranch } from 'lucide-react';
+import { Users, BookOpen, Building, FlaskConical, CalendarClock, UserX, Table, Settings, ArrowLeft, LogOut, GitBranch, GraduationCap } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import DashboardCard from '@/components/DashboardCard';
@@ -10,6 +10,7 @@ const Dashboard = () => {
   const cards = [
     { title: 'School Settings', description: 'Days, hours & breaks', icon: Settings, to: '/settings', color: 'bg-muted' },
     { title: 'Branches & Classes', description: 'Manage branches & sections', icon: GitBranch, to: '/branches', color: 'bg-primary' },
+    { title: 'Students Roster', description: 'Link accounts & view permissions', icon: GraduationCap, to: '/students', color: 'bg-secondary' },
     { title: 'Add Faculty', description: 'Manage faculty members', icon: Users, to: '/faculty', color: 'bg-primary' },
     { title: 'Add Subjects', description: 'Define courses & labs', icon: BookOpen, to: '/subjects', color: 'bg-secondary' },
     { title: 'Add Classrooms', description: 'Configure rooms', icon: Building, to: '/classrooms', color: 'bg-accent' },
