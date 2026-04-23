@@ -256,10 +256,11 @@ const StudentDashboard = () => {
 
         {!studentRow ? (
           <>
+            <SelfLinkCard />
             <div className="bg-card rounded-xl p-4 card-shadow mb-4">
               <p className="text-sm font-medium text-foreground mb-1">Browse any class timetable</p>
               <p className="text-xs text-muted-foreground mb-3">
-                Your account isn't linked to a roll number yet, but you can still view any section's timetable. Pick a branch and section below.
+                Or just browse any section's timetable below — no link needed.
               </p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <Select value={browseBranch} onValueChange={v => { setBrowseBranch(v); setBrowseSection(''); }}>
