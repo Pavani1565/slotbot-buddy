@@ -4,6 +4,7 @@ import { useAuth } from '@/hooks/useAuth';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
 import { LogOut, CalendarDays, ClipboardCheck, FileSpreadsheet } from 'lucide-react';
 
@@ -40,11 +41,26 @@ const StudentDashboard = () => {
   const [examTypes, setExamTypes] = useState<{ id: string; name: string; max_marks: number }[]>([]);
   const [allSubjects, setAllSubjects] = useState<{ id: string; code: string; name: string }[]>([]);
 
+  // Browseable section list for timetable (works even without linking)
+  const [branches, setBranches] = useState<{ id: string; code: string; name: string }[]>([]);
+  const [allSections, setAllSections] = useState<{ id: string; name: string; branch_id: string }[]>([]);
+  const [browseBranch, setBrowseBranch] = useState('');
+  const [browseSection, setBrowseSection] = useState('');
+  const [browseEntries, setBrowseEntries] = useState<any[]>([]);
+
   // Load student row + their attendance / marks (RLS ensures only own data)
   useEffect(() => {
     if (!user) return;
     (async () => {
       setLoading(true);
+      // Always load branches + sections so unlinked students can still view a timetable
+      const [{ data: br }, { data: secs }] = await Promise.all([
+        supabase.from('branches').select('id, code, name').order('code'),
+        supabase.from('sections').select('id, name, branch_id').order('name'),
+      ]);
+      setBranches(br || []);
+      setAllSections(secs || []);
+
       const { data: stu } = await supabase
         .from('students').select('id, name, roll_no, section_id').eq('user_id', user.id).maybeSingle();
       if (!stu) {
@@ -88,6 +104,23 @@ const StudentDashboard = () => {
     })();
   }, [user]);
 
+  // Load timetable for browsed section (when student isn't linked)
+  useEffect(() => {
+    if (!browseSection) { setBrowseEntries([]); return; }
+    (async () => {
+      const { data } = await supabase
+        .from('timetable_entries')
+        .select(`
+          id, day, start_time, end_time,
+          subjects:subject_id(code, name, color_index),
+          faculty:faculty_id(name),
+          rooms:room_id(name)
+        `)
+        .eq('section_id', browseSection);
+      setBrowseEntries(data || []);
+    })();
+  }, [browseSection]);
+
   const subjectMap = Object.fromEntries(allSubjects.map(s => [s.id, s]));
 
   // Group attendance by subject for percentage calculation
@@ -105,6 +138,11 @@ const StudentDashboard = () => {
 
   const getEntry = (day: string, slotStart: string) =>
     entries.find((e: any) => e.day === day && e.start_time === slotStart);
+
+  const getBrowseEntry = (day: string, slotStart: string) =>
+    browseEntries.find((e: any) => e.day === day && e.start_time === slotStart);
+
+  const filteredBrowseSections = allSections.filter(s => !browseBranch || s.branch_id === browseBranch);
 
   const getColor = (idx: number) => SUBJECT_COLORS[idx % SUBJECT_COLORS.length];
 
@@ -141,10 +179,78 @@ const StudentDashboard = () => {
         )}
 
         {!studentRow ? (
-          <div className="bg-card rounded-xl p-12 card-shadow text-center">
-            <p className="text-4xl mb-4">🔗</p>
-            <p className="text-muted-foreground">Your account isn't linked to a student record yet. Ask your teacher to link your account in the Students roster.</p>
-          </div>
+          <>
+            <div className="bg-card rounded-xl p-4 card-shadow mb-4">
+              <p className="text-sm font-medium text-foreground mb-1">Browse any class timetable</p>
+              <p className="text-xs text-muted-foreground mb-3">
+                Your account isn't linked to a roll number yet, but you can still view any section's timetable. Pick a branch and section below.
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <Select value={browseBranch} onValueChange={v => { setBrowseBranch(v); setBrowseSection(''); }}>
+                  <SelectTrigger><SelectValue placeholder="Branch" /></SelectTrigger>
+                  <SelectContent>
+                    {branches.map(b => <SelectItem key={b.id} value={b.id}>{b.code} — {b.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                <Select value={browseSection} onValueChange={setBrowseSection} disabled={!browseBranch}>
+                  <SelectTrigger><SelectValue placeholder="Section" /></SelectTrigger>
+                  <SelectContent>
+                    {filteredBrowseSections.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            {!browseSection ? (
+              <div className="bg-card rounded-xl p-12 card-shadow text-center">
+                <p className="text-4xl mb-4">📅</p>
+                <p className="text-muted-foreground">Select a branch and section to view its timetable.</p>
+              </div>
+            ) : browseEntries.length === 0 ? (
+              <div className="bg-card rounded-xl p-12 card-shadow text-center">
+                <p className="text-4xl mb-4">🎓</p>
+                <p className="text-muted-foreground">No timetable generated for this section yet.</p>
+              </div>
+            ) : (
+              <div className="bg-card rounded-xl card-shadow overflow-x-auto">
+                <table className="w-full min-w-[700px]">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="p-3 text-left font-display text-sm text-muted-foreground w-28">Day</th>
+                      {slotDefs.map((slot, i) => (
+                        <th key={i} className="p-3 text-center font-display text-xs text-foreground">
+                          {slot.start}<br />{slot.end}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {DAYS.map(day => (
+                      <tr key={day} className="border-b border-border last:border-0">
+                        <td className="p-3 text-sm font-semibold text-foreground whitespace-nowrap">{day}</td>
+                        {slotDefs.map((slot, i) => {
+                          const entry = getBrowseEntry(day, slot.start);
+                          if (!entry) return <td key={i} className="p-2"><div className="h-16" /></td>;
+                          const color = getColor(entry.subjects?.color_index ?? 0);
+                          return (
+                            <td key={i} className="p-2">
+                              <div
+                                className="rounded-lg border p-2 h-16 flex flex-col justify-center"
+                                style={{ backgroundColor: color.bg, borderColor: color.border, color: color.text }}
+                              >
+                                <p className="font-semibold text-xs truncate">{entry.subjects?.code || '?'}</p>
+                                <p className="text-[10px] opacity-75 truncate">{entry.faculty?.name || '?'}</p>
+                                <p className="text-[10px] opacity-60 truncate">{entry.rooms?.name || '?'}</p>
+                              </div>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
         ) : loading ? (
           <div className="bg-card rounded-xl p-12 card-shadow text-center">
             <p className="text-muted-foreground">Loading timetable...</p>
