@@ -133,6 +133,8 @@ const GeneratePage = () => {
       const subjectDayUsed: Record<string, Set<string>> = {};
       const subjectScheduledHours: Record<string, number> = {};
       const subjectHasFirstSlot: Record<string, boolean> = {};
+      // Track which days already have a lab scheduled for THIS section
+      const labDayUsed: Set<string> = new Set();
 
       // Initialize counters
       subjects.forEach(s => {
