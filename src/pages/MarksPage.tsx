@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from '@/hooks/use-toast';
-import { Save, Settings2, Pencil } from 'lucide-react';
+import { Save, Settings2, Pencil, Plus, Trash2 } from 'lucide-react';
 
 interface Branch { id: string; code: string; name: string; }
 interface Section { id: string; name: string; branch_id: string; }
@@ -25,7 +25,10 @@ const MarksPage = () => {
   const [selectedSubject, setSelectedSubject] = useState('');
   const [selectedExam, setSelectedExam] = useState('');
   const [editingExam, setEditingExam] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
   const [editMax, setEditMax] = useState('');
+  const [newExamName, setNewExamName] = useState('');
+  const [newExamMax, setNewExamMax] = useState('100');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -108,17 +111,49 @@ const MarksPage = () => {
     toast({ title: 'Marks saved', description: `${rows.length} entries recorded.` });
   };
 
-  const handleEditMax = async (et: ExamType) => {
+  const handleSaveExam = async (et: ExamType) => {
     const newMax = parseInt(editMax, 10);
+    if (!editName.trim()) {
+      toast({ title: 'Name required', variant: 'destructive' }); return;
+    }
     if (isNaN(newMax) || newMax < 1 || newMax > 1000) {
       toast({ title: 'Invalid max', description: 'Max marks must be 1–1000.', variant: 'destructive' });
       return;
     }
-    const { error } = await supabase.from('exam_types').update({ max_marks: newMax }).eq('id', et.id);
+    const { error } = await supabase.from('exam_types')
+      .update({ name: editName.trim(), max_marks: newMax }).eq('id', et.id);
     if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
-    setExamTypes(prev => prev.map(e => e.id === et.id ? { ...e, max_marks: newMax } : e));
+    setExamTypes(prev => prev.map(e => e.id === et.id ? { ...e, name: editName.trim(), max_marks: newMax } : e));
     setEditingExam(null);
-    toast({ title: 'Max marks updated' });
+    toast({ title: 'Exam updated' });
+  };
+
+  const handleAddExam = async () => {
+    if (!newExamName.trim()) {
+      toast({ title: 'Name required', variant: 'destructive' }); return;
+    }
+    const max = parseInt(newExamMax, 10);
+    if (isNaN(max) || max < 1 || max > 1000) {
+      toast({ title: 'Invalid max', description: 'Max marks must be 1–1000.', variant: 'destructive' });
+      return;
+    }
+    const nextOrder = (examTypes.reduce((m, e) => Math.max(m, e.display_order), 0) || 0) + 1;
+    const { data, error } = await supabase.from('exam_types')
+      .insert({ name: newExamName.trim(), max_marks: max, display_order: nextOrder })
+      .select().single();
+    if (error || !data) { toast({ title: 'Error', description: error?.message, variant: 'destructive' }); return; }
+    setExamTypes(prev => [...prev, data as any]);
+    setNewExamName(''); setNewExamMax('100');
+    toast({ title: 'Exam type added' });
+  };
+
+  const handleDeleteExam = async (et: ExamType) => {
+    if (!confirm(`Delete exam type "${et.name}"? Existing marks under it will also be deleted.`)) return;
+    const { error } = await supabase.from('exam_types').delete().eq('id', et.id);
+    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+    setExamTypes(prev => prev.filter(e => e.id !== et.id));
+    if (selectedExam === et.id) setSelectedExam('');
+    toast({ title: 'Exam deleted' });
   };
 
   return (
@@ -129,27 +164,50 @@ const MarksPage = () => {
         {/* Exam config */}
         <div className="bg-card rounded-xl p-6 card-shadow mb-6">
           <h3 className="font-display font-semibold mb-3 text-foreground flex items-center gap-2">
-            <Settings2 className="w-4 h-4" /> Exam Types (editable max marks)
+            <Settings2 className="w-4 h-4" /> Exam Types
           </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 mb-4">
             {examTypes.map(et => (
               <div key={et.id} className="p-3 rounded-lg bg-muted/40 border border-border">
-                <p className="text-sm font-medium text-foreground">{et.name}</p>
                 {editingExam === et.id ? (
-                  <div className="flex gap-1 mt-1">
-                    <Input type="number" value={editMax} onChange={e => setEditMax(e.target.value)} min={1} max={1000} className="h-8" />
-                    <Button size="sm" className="h-8" onClick={() => handleEditMax(et)}>OK</Button>
+                  <div className="space-y-2">
+                    <Input value={editName} onChange={e => setEditName(e.target.value)} placeholder="Exam name" className="h-8" />
+                    <div className="flex gap-1">
+                      <Input type="number" value={editMax} onChange={e => setEditMax(e.target.value)} min={1} max={1000} className="h-8" placeholder="Max" />
+                      <Button size="sm" className="h-8" onClick={() => handleSaveExam(et)}>Save</Button>
+                      <Button size="sm" variant="outline" className="h-8" onClick={() => setEditingExam(null)}>Cancel</Button>
+                    </div>
                   </div>
                 ) : (
-                  <div className="flex items-center justify-between mt-1">
-                    <p className="text-xs text-muted-foreground">Max: {et.max_marks}</p>
-                    <Button variant="ghost" size="sm" className="h-7 px-2" onClick={() => { setEditingExam(et.id); setEditMax(String(et.max_marks)); }}>
-                      <Pencil className="w-3 h-3" />
-                    </Button>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-medium text-foreground">{et.name}</p>
+                      <p className="text-xs text-muted-foreground">Max: {et.max_marks}</p>
+                    </div>
+                    <div className="flex gap-1">
+                      <Button variant="ghost" size="sm" className="h-7 px-2"
+                        onClick={() => { setEditingExam(et.id); setEditName(et.name); setEditMax(String(et.max_marks)); }}>
+                        <Pencil className="w-3 h-3" />
+                      </Button>
+                      <Button variant="ghost" size="sm" className="h-7 px-2 text-destructive hover:text-destructive"
+                        onClick={() => handleDeleteExam(et)}>
+                        <Trash2 className="w-3 h-3" />
+                      </Button>
+                    </div>
                   </div>
                 )}
               </div>
             ))}
+          </div>
+
+          {/* Add new exam type */}
+          <div className="border-t border-border pt-4">
+            <p className="text-sm font-medium text-foreground mb-2">Add new exam type</p>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <Input placeholder="Exam name (e.g. Mid-2)" value={newExamName} onChange={e => setNewExamName(e.target.value)} />
+              <Input type="number" placeholder="Max marks" value={newExamMax} onChange={e => setNewExamMax(e.target.value)} className="sm:w-32" min={1} max={1000} />
+              <Button onClick={handleAddExam} className="gap-1"><Plus className="w-4 h-4" /> Add</Button>
+            </div>
           </div>
         </div>
 

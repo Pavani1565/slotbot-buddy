@@ -133,6 +133,8 @@ const GeneratePage = () => {
       const subjectDayUsed: Record<string, Set<string>> = {};
       const subjectScheduledHours: Record<string, number> = {};
       const subjectHasFirstSlot: Record<string, boolean> = {};
+      // Track which days already have a lab scheduled for THIS section
+      const labDayUsed: Set<string> = new Set();
 
       // Initialize counters
       subjects.forEach(s => {
@@ -211,93 +213,91 @@ const GeneratePage = () => {
       // PHASE 2: Place Lab sessions (continuous) + Pre-lab theory
       // ═══════════════════════════════════════════════════
       for (const labSub of labSubjects) {
-        const assignedFac = getAssignedFaculty([labSub.id]);
-        if (assignedFac.length === 0) { conflicts.push(`No faculty assigned to this section for ${labSub.name}`); continue; }
-        const fac = assignedFac[0];
+        const assignedFacList = getAssignedFaculty([labSub.id]);
+        if (assignedFacList.length === 0) { conflicts.push(`No faculty assigned to this section for ${labSub.name}`); continue; }
 
         const linkedTheoryId = labSub.linked_subject_id;
         const linkedTheory = linkedTheoryId ? subjects.find(s => s.id === linkedTheoryId) : null;
-        let linkedTheoryFac: FacultyRow | null = null;
-        if (linkedTheory) {
-          const ltFacs = getAssignedFaculty([linkedTheory.id]);
-          linkedTheoryFac = ltFacs.length > 0 ? ltFacs[0] : null;
-        }
+        const linkedTheoryFacList = linkedTheory ? getAssignedFaculty([linkedTheory.id]) : [];
 
         const labHours = labSub.hours_per_week;
         const isContinuous = config.continuousLab;
 
         for (const day of workingDays) {
           if ((subjectScheduledHours[labSub.id] || 0) >= labHours) break;
+          // ENFORCE: only one lab subject per day for this section
+          if (labDayUsed.has(day)) continue;
 
           const daySlots = slotDefs.map((s, i) => ({ ...s, index: i }));
           // Labs should not be in first period or last period
           const validLabSlots = daySlots.filter(s => s.index > 0 && s.index < lastSlotIndex);
 
+          let placedThisDay = false;
+
           if (isContinuous) {
             const remaining = labHours - (subjectScheduledHours[labSub.id] || 0);
-            // Need `remaining` consecutive slots, plus 1 before for theory
-            for (let startIdx = 0; startIdx <= validLabSlots.length - remaining; startIdx++) {
-              const labSlotGroup = validLabSlots.slice(startIdx, startIdx + remaining);
-              const theorySlotIndex = labSlotGroup[0].index - 1;
+            // Try each eligible faculty until one works
+            for (const fac of assignedFacList) {
+              if (placedThisDay) break;
+              for (let startIdx = 0; startIdx <= validLabSlots.length - remaining; startIdx++) {
+                const labSlotGroup = validLabSlots.slice(startIdx, startIdx + remaining);
+                const theorySlotIndex = labSlotGroup[0].index - 1;
 
-              // Check if all lab slots are free for faculty
-              const allLabFree = labSlotGroup.every(s => {
-                if (!isFacultyAvailable(fac, day, s.start)) return false;
-                const occ = getOcc(`${day}-${s.start}`);
-                if (occ.facultyIds.has(fac.id)) return false;
-                if (!entries.every(e => !(e.day === day && e.start_time === s.start))) return false;
-                return rooms.some(r => r.type === 'lab' && !occ.roomIds.has(r.id));
-              });
+                const allLabFree = labSlotGroup.every(s => {
+                  if (!isFacultyAvailable(fac, day, s.start)) return false;
+                  const occ = getOcc(`${day}-${s.start}`);
+                  if (occ.facultyIds.has(fac.id)) return false;
+                  if (!entries.every(e => !(e.day === day && e.start_time === s.start))) return false;
+                  return rooms.some(r => r.type === 'lab' && !occ.roomIds.has(r.id));
+                });
 
-              if (!allLabFree) continue;
+                if (!allLabFree) continue;
 
-              // Check if pre-lab theory slot is available
-              let theoryPlaced = false;
-              if (linkedTheory && linkedTheoryFac && theorySlotIndex >= 0) {
-                const thSlot = slotDefs[theorySlotIndex];
-                if (isFacultyAvailable(linkedTheoryFac, day, thSlot.start)) {
-                  const thKey = `${day}-${thSlot.start}`;
-                  const thOcc = getOcc(thKey);
-                  if (!thOcc.facultyIds.has(linkedTheoryFac.id) && !entries.some(e => e.day === day && e.start_time === thSlot.start)) {
-                    theoryPlaced = tryPlace(linkedTheory.id, linkedTheoryFac.id, day, thSlot.start, thSlot.end, 'classroom');
-                    if (theoryPlaced) subjectHasFirstSlot[linkedTheory.id] = subjectHasFirstSlot[linkedTheory.id] || theorySlotIndex === 0;
+                // Try to place pre-lab theory using any eligible theory faculty
+                if (linkedTheory && linkedTheoryFacList.length > 0 && theorySlotIndex >= 0) {
+                  const thSlot = slotDefs[theorySlotIndex];
+                  for (const ltFac of linkedTheoryFacList) {
+                    if (!isFacultyAvailable(ltFac, day, thSlot.start)) continue;
+                    const thOcc = getOcc(`${day}-${thSlot.start}`);
+                    if (thOcc.facultyIds.has(ltFac.id)) continue;
+                    if (entries.some(e => e.day === day && e.start_time === thSlot.start)) continue;
+                    if (tryPlace(linkedTheory.id, ltFac.id, day, thSlot.start, thSlot.end, 'classroom')) {
+                      if (theorySlotIndex === 0) subjectHasFirstSlot[linkedTheory.id] = true;
+                      break;
+                    }
                   }
                 }
-              }
 
-              // Place all lab slots
-              let labPlaced = true;
-              for (const s of labSlotGroup) {
-                if (!tryPlace(labSub.id, fac.id, day, s.start, s.end, 'lab')) {
-                  labPlaced = false;
+                let labPlaced = true;
+                for (const s of labSlotGroup) {
+                  if (!tryPlace(labSub.id, fac.id, day, s.start, s.end, 'lab')) {
+                    labPlaced = false;
+                    break;
+                  }
+                }
+
+                if (labPlaced) { placedThisDay = true; break; }
+              }
+            }
+          } else {
+            // Non-continuous: place lab slots individually using any eligible faculty
+            for (const s of validLabSlots) {
+              if ((subjectScheduledHours[labSub.id] || 0) >= labHours) break;
+              for (const fac of assignedFacList) {
+                if (!isFacultyAvailable(fac, day, s.start)) continue;
+                if (tryPlace(labSub.id, fac.id, day, s.start, s.end, 'lab')) {
+                  placedThisDay = true;
                   break;
                 }
               }
-
-              if (labPlaced) break;
-            }
-          } else {
-            // Non-continuous: place lab slots individually
-            for (const s of validLabSlots) {
-              if ((subjectScheduledHours[labSub.id] || 0) >= labHours) break;
-              if (!isFacultyAvailable(fac, day, s.start)) continue;
-              tryPlace(labSub.id, fac.id, day, s.start, s.end, 'lab');
             }
           }
+
+          if (placedThisDay) labDayUsed.add(day);
         }
 
         if ((subjectScheduledHours[labSub.id] || 0) < labHours) {
-          conflicts.push(`Could only schedule ${subjectScheduledHours[labSub.id] || 0}/${labHours} hrs for ${labSub.name} (lab)`);
-        }
-
-        // If linked theory didn't get its pre-lab slot, warn
-        if (linkedTheory && !entries.some(e => {
-          if (e.subject_id !== linkedTheory.id) return false;
-          // Check if any theory entry is immediately before a lab entry on same day
-          return entries.some(le => le.subject_id === labSub.id && le.day === e.day &&
-            slotDefs.findIndex(s => s.start === le.start_time) === slotDefs.findIndex(s => s.start === e.start_time) + 1);
-        })) {
-          conflicts.push(`Could not place pre-lab theory for ${labSub.name}`);
+          conflicts.push(`Could only schedule ${subjectScheduledHours[labSub.id] || 0}/${labHours} hrs for ${labSub.name} (lab) — limited by 1-lab-per-day rule or faculty availability`);
         }
       }
 
@@ -446,6 +446,8 @@ const GeneratePage = () => {
               <li>✓ Theory subjects prefer morning slots, never last period</li>
               <li>✓ Games/Sports always scheduled in the last period</li>
               <li>✓ Lab sessions get pre-lab theory in the immediately preceding slot</li>
+              <li>✓ Only one lab subject per day per section</li>
+              <li>✓ Multi-teacher labs supported (any eligible faculty placed)</li>
               <li>✓ Faculty time-slot availability respected</li>
               <li>✓ No faculty or room clashes across sections</li>
             </ul>
