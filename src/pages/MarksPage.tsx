@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from '@/hooks/use-toast';
-import { Save, Settings2, Pencil } from 'lucide-react';
+import { Save, Settings2, Pencil, Plus, Trash2 } from 'lucide-react';
 
 interface Branch { id: string; code: string; name: string; }
 interface Section { id: string; name: string; branch_id: string; }
@@ -111,17 +111,49 @@ const MarksPage = () => {
     toast({ title: 'Marks saved', description: `${rows.length} entries recorded.` });
   };
 
-  const handleEditMax = async (et: ExamType) => {
+  const handleSaveExam = async (et: ExamType) => {
     const newMax = parseInt(editMax, 10);
+    if (!editName.trim()) {
+      toast({ title: 'Name required', variant: 'destructive' }); return;
+    }
     if (isNaN(newMax) || newMax < 1 || newMax > 1000) {
       toast({ title: 'Invalid max', description: 'Max marks must be 1–1000.', variant: 'destructive' });
       return;
     }
-    const { error } = await supabase.from('exam_types').update({ max_marks: newMax }).eq('id', et.id);
+    const { error } = await supabase.from('exam_types')
+      .update({ name: editName.trim(), max_marks: newMax }).eq('id', et.id);
     if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
-    setExamTypes(prev => prev.map(e => e.id === et.id ? { ...e, max_marks: newMax } : e));
+    setExamTypes(prev => prev.map(e => e.id === et.id ? { ...e, name: editName.trim(), max_marks: newMax } : e));
     setEditingExam(null);
-    toast({ title: 'Max marks updated' });
+    toast({ title: 'Exam updated' });
+  };
+
+  const handleAddExam = async () => {
+    if (!newExamName.trim()) {
+      toast({ title: 'Name required', variant: 'destructive' }); return;
+    }
+    const max = parseInt(newExamMax, 10);
+    if (isNaN(max) || max < 1 || max > 1000) {
+      toast({ title: 'Invalid max', description: 'Max marks must be 1–1000.', variant: 'destructive' });
+      return;
+    }
+    const nextOrder = (examTypes.reduce((m, e) => Math.max(m, e.display_order), 0) || 0) + 1;
+    const { data, error } = await supabase.from('exam_types')
+      .insert({ name: newExamName.trim(), max_marks: max, display_order: nextOrder })
+      .select().single();
+    if (error || !data) { toast({ title: 'Error', description: error?.message, variant: 'destructive' }); return; }
+    setExamTypes(prev => [...prev, data as any]);
+    setNewExamName(''); setNewExamMax('100');
+    toast({ title: 'Exam type added' });
+  };
+
+  const handleDeleteExam = async (et: ExamType) => {
+    if (!confirm(`Delete exam type "${et.name}"? Existing marks under it will also be deleted.`)) return;
+    const { error } = await supabase.from('exam_types').delete().eq('id', et.id);
+    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+    setExamTypes(prev => prev.filter(e => e.id !== et.id));
+    if (selectedExam === et.id) setSelectedExam('');
+    toast({ title: 'Exam deleted' });
   };
 
   return (
