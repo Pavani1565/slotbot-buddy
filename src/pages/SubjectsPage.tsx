@@ -3,7 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Trash2, Plus, Link2 } from 'lucide-react';
+import { Trash2, Plus, Link2, Edit2, Check, X } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
 
 interface Subject {
@@ -28,6 +28,14 @@ const SubjectsPage = () => {
   const [type, setType] = useState<string>('theory');
   const [hours, setHours] = useState('3');
   const [linkedSubjectId, setLinkedSubjectId] = useState('');
+
+  // Edit state
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [eName, setEName] = useState('');
+  const [eCode, setECode] = useState('');
+  const [eType, setEType] = useState('theory');
+  const [eHours, setEHours] = useState('3');
+  const [eLinked, setELinked] = useState('');
 
   const fetchSubjects = async () => {
     const { data } = await supabase.from('subjects').select('*').order('name');
@@ -57,6 +65,34 @@ const SubjectsPage = () => {
     const { error } = await supabase.from('subjects').delete().eq('id', id);
     if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
     fetchSubjects();
+  };
+
+  const startEdit = (s: Subject) => {
+    setEditingId(s.id);
+    setEName(s.name);
+    setECode(s.code);
+    setEType(s.type);
+    setEHours(String(s.hours_per_week));
+    setELinked(s.linked_subject_id || '');
+  };
+
+  const saveEdit = async (id: string) => {
+    if (!eName.trim() || !eCode.trim()) {
+      toast({ title: 'Missing fields', description: 'Name and code required', variant: 'destructive' });
+      return;
+    }
+    const updateData: any = {
+      name: eName.trim(),
+      code: eCode.trim(),
+      type: eType,
+      hours_per_week: parseInt(eHours) || 3,
+      linked_subject_id: eType === 'lab' && eLinked ? eLinked : null,
+    };
+    const { error } = await supabase.from('subjects').update(updateData).eq('id', id);
+    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+    setEditingId(null);
+    fetchSubjects();
+    toast({ title: 'Subject updated' });
   };
 
   const theorySubjects = subjects.filter(s => s.type === 'theory');
@@ -113,23 +149,63 @@ const SubjectsPage = () => {
 
         <div className="space-y-3">
           {subjects.map(s => (
-            <div key={s.id} className="bg-card rounded-xl p-4 card-shadow flex items-center justify-between">
-              <div>
-                <p className="font-semibold text-card-foreground">
-                  {s.name} <span className="text-muted-foreground text-sm">({s.code})</span>
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  {s.type === 'games' ? '🏅 Games/Sports' : s.type} • {s.hours_per_week} hrs/week
-                  {s.linked_subject_id && (
-                    <span className="ml-2 text-primary">
-                      🔗 Linked: {getLinkedName(s.linked_subject_id)}
-                    </span>
+            <div key={s.id} className="bg-card rounded-xl p-4 card-shadow">
+              {editingId === s.id ? (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <Input placeholder="Name" value={eName} onChange={e => setEName(e.target.value)} />
+                    <Input placeholder="Code" value={eCode} onChange={e => setECode(e.target.value)} />
+                    <div className="flex gap-2">
+                      {SUBJECT_TYPES.map(t => (
+                        <button key={t.value} onClick={() => { setEType(t.value); if (t.value !== 'lab') setELinked(''); }}
+                          className={`flex-1 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                            eType === t.value ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'
+                          }`}>
+                          {t.label}
+                        </button>
+                      ))}
+                    </div>
+                    <Input type="number" placeholder="Hours/Week" value={eHours} onChange={e => setEHours(e.target.value)} />
+                  </div>
+                  {eType === 'lab' && theorySubjects.length > 0 && (
+                    <select value={eLinked} onChange={e => setELinked(e.target.value)}
+                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+                      <option value="">No linked theory subject</option>
+                      {theorySubjects.filter(x => x.id !== s.id).map(t => (
+                        <option key={t.id} value={t.id}>{t.code} - {t.name}</option>
+                      ))}
+                    </select>
                   )}
-                </p>
-              </div>
-              <button onClick={() => handleDelete(s.id)} className="text-destructive hover:text-destructive/80">
-                <Trash2 className="w-4 h-4" />
-              </button>
+                  <div className="flex gap-2 justify-end">
+                    <Button size="sm" variant="outline" onClick={() => setEditingId(null)} className="gap-1"><X className="w-3 h-3" /> Cancel</Button>
+                    <Button size="sm" onClick={() => saveEdit(s.id)} className="gap-1"><Check className="w-3 h-3" /> Save</Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="font-semibold text-card-foreground">
+                      {s.name} <span className="text-muted-foreground text-sm">({s.code})</span>
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {s.type === 'games' ? '🏅 Games/Sports' : s.type} • {s.hours_per_week} hrs/week
+                      {s.linked_subject_id && (
+                        <span className="ml-2 text-primary">
+                          🔗 Linked: {getLinkedName(s.linked_subject_id)}
+                        </span>
+                      )}
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button onClick={() => startEdit(s)} className="text-muted-foreground hover:text-foreground">
+                      <Edit2 className="w-4 h-4" />
+                    </button>
+                    <button onClick={() => handleDelete(s.id)} className="text-destructive hover:text-destructive/80">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           ))}
           {subjects.length === 0 && <p className="text-muted-foreground text-center py-8">No subjects added yet.</p>}
