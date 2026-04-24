@@ -25,7 +25,10 @@ const MarksPage = () => {
   const [selectedSubject, setSelectedSubject] = useState('');
   const [selectedExam, setSelectedExam] = useState('');
   const [editingExam, setEditingExam] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
   const [editMax, setEditMax] = useState('');
+  const [newExamName, setNewExamName] = useState('');
+  const [newExamMax, setNewExamMax] = useState('100');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
