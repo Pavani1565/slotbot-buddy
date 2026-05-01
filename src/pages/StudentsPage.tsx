@@ -29,6 +29,8 @@ const StudentsPage = () => {
   const [selectedSection, setSelectedSection] = useState('');
   const [rollNo, setRollNo] = useState('');
   const [name, setName] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const fetchAll = async () => {
     const [b, s, st, au] = await Promise.all([
