@@ -121,6 +121,13 @@ const BranchesPage = () => {
     fetchData();
   };
 
+  const handleSetHomeRoom = async (sectionId: string, roomId: string | null) => {
+    const { error } = await (supabase as any).from('sections').update({ home_room_id: roomId }).eq('id', sectionId);
+    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+    toast({ title: 'Home classroom updated' });
+    fetchData();
+  };
+
   const startEditBranch = (branch: Branch) => {
     setEditingBranch(branch);
     setBranchName(branch.name);
