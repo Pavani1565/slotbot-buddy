@@ -477,6 +477,29 @@ const GeneratePage = () => {
             </div>
           </div>
 
+          {/* Show live preview of slots derived from School Settings */}
+          {(() => {
+            const cfg = getSchoolConfig();
+            const previewSlots = generateSlotsFromConfig(cfg);
+            return (
+              <div className="bg-primary/5 border border-primary/20 rounded-lg p-3 mb-4 text-left">
+                <p className="text-xs font-medium text-foreground mb-1">
+                  Time slots from School Settings ({cfg.workingDays.length} working days, {previewSlots.length} periods/day):
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {previewSlots.map((s, i) => (
+                    <span key={i} className="text-[10px] px-2 py-0.5 rounded bg-background border border-border text-muted-foreground">
+                      {s.start}–{s.end}
+                    </span>
+                  ))}
+                </div>
+                <p className="text-[10px] text-muted-foreground mt-2">
+                  Change these in <strong>School Settings</strong>, then regenerate to apply.
+                </p>
+              </div>
+            );
+          })()}
+
           <div className="bg-muted/50 rounded-lg p-4 mb-6 text-left">
             <p className="text-sm font-medium text-foreground mb-2">Scheduling Rules Applied:</p>
             <ul className="text-xs text-muted-foreground space-y-1">
