@@ -65,6 +65,11 @@ const RoomsPage = ({ roomType }: { roomType: 'classroom' | 'lab' }) => {
             <Input placeholder="Floor" type="number" value={floor} onChange={e => setFloor(e.target.value)} />
           </div>
           <Button onClick={handleAdd} className="gap-2"><Plus className="w-4 h-4" /> Add {isLab ? 'Lab' : 'Classroom'}</Button>
+          {!isLab && (
+            <p className="text-xs text-muted-foreground mt-3">
+              💡 Tip: After adding classrooms, go to <strong>Branches & Classes</strong> to assign each section its <strong>home classroom</strong>. The timetable generator will use it for that section's theory periods.
+            </p>
+          )}
         </div>
 
         <div className="space-y-3">

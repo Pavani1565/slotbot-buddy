@@ -384,6 +384,7 @@ export type Database = {
         Row: {
           branch_id: string
           created_at: string
+          home_room_id: string | null
           id: string
           name: string
           show_attendance: boolean
@@ -392,6 +393,7 @@ export type Database = {
         Insert: {
           branch_id: string
           created_at?: string
+          home_room_id?: string | null
           id?: string
           name: string
           show_attendance?: boolean
@@ -400,6 +402,7 @@ export type Database = {
         Update: {
           branch_id?: string
           created_at?: string
+          home_room_id?: string | null
           id?: string
           name?: string
           show_attendance?: boolean
@@ -411,6 +414,13 @@ export type Database = {
             columns: ["branch_id"]
             isOneToOne: false
             referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sections_home_room_id_fkey"
+            columns: ["home_room_id"]
+            isOneToOne: false
+            referencedRelation: "rooms"
             referencedColumns: ["id"]
           },
         ]

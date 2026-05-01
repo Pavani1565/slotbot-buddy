@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { toast } from '@/hooks/use-toast';
-import { Plus, Trash2, Users, Link2, Link2Off, Eye, Share2 } from 'lucide-react';
+import { Plus, Trash2, Users, Link2, Link2Off, Eye, Share2, Upload, FileText } from 'lucide-react';
 
 interface Branch { id: string; code: string; name: string; }
 interface Section { id: string; name: string; branch_id: string; show_attendance: boolean; show_marks: boolean; }
@@ -28,6 +28,8 @@ const StudentsPage = () => {
   const [selectedSection, setSelectedSection] = useState('');
   const [rollNo, setRollNo] = useState('');
   const [name, setName] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const fetchAll = async () => {
     const [b, s, st, au] = await Promise.all([
@@ -65,6 +67,74 @@ const StudentsPage = () => {
     setRollNo(''); setName('');
     toast({ title: 'Student added' });
     fetchAll();
+  };
+
+  /**
+   * Bulk-upload students from a CSV file.
+   * Expected columns (header row required): roll_no, name
+   * All students go into the section currently selected in the UI.
+   */
+  const handleCsvUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!selectedSection) {
+      toast({ title: 'Pick a section first', description: 'Select branch + section above before uploading.', variant: 'destructive' });
+      e.target.value = '';
+      return;
+    }
+    setUploading(true);
+    try {
+      const text = await file.text();
+      // Split on any newline, drop empty lines
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      if (lines.length < 2) {
+        toast({ title: 'Empty file', description: 'CSV needs a header row and at least one student.', variant: 'destructive' });
+        setUploading(false); e.target.value = ''; return;
+      }
+      // Parse header to find column indexes (case-insensitive)
+      const header = lines[0].split(',').map(h => h.trim().toLowerCase().replace(/^"|"$/g, ''));
+      const rollIdx = header.findIndex(h => h === 'roll_no' || h === 'rollno' || h === 'roll');
+      const nameIdx = header.findIndex(h => h === 'name' || h === 'student_name' || h === 'student');
+      if (rollIdx === -1 || nameIdx === -1) {
+        toast({ title: 'Missing columns', description: 'CSV must contain "roll_no" and "name" columns.', variant: 'destructive' });
+        setUploading(false); e.target.value = ''; return;
+      }
+      const rows = lines.slice(1).map(line => {
+        const cols = line.split(',').map(c => c.trim().replace(/^"|"$/g, ''));
+        return {
+          section_id: selectedSection,
+          roll_no: cols[rollIdx] || '',
+          name: cols[nameIdx] || '',
+        };
+      }).filter(r => r.roll_no && r.name);
+
+      if (rows.length === 0) {
+        toast({ title: 'No valid rows', description: 'Check that roll_no and name are filled in.', variant: 'destructive' });
+        setUploading(false); e.target.value = ''; return;
+      }
+
+      const { error } = await supabase.from('students').insert(rows);
+      if (error) {
+        toast({ title: 'Upload failed', description: error.message, variant: 'destructive' });
+      } else {
+        toast({ title: `${rows.length} students added` });
+        fetchAll();
+      }
+    } catch (err: any) {
+      toast({ title: 'Error', description: err.message, variant: 'destructive' });
+    }
+    setUploading(false);
+    e.target.value = '';
+  };
+
+  const downloadCsvTemplate = () => {
+    const csv = 'roll_no,name\n21CS001,Aarav Sharma\n21CS002,Priya Patel\n';
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'students_template.csv';
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleDelete = async (id: string) => {
@@ -133,9 +203,34 @@ const StudentsPage = () => {
             <Input placeholder="Roll No" value={rollNo} onChange={e => setRollNo(e.target.value)} maxLength={20} />
             <Input placeholder="Student Name" value={name} onChange={e => setName(e.target.value)} maxLength={100} />
           </div>
-          <Button onClick={handleAdd} className="mt-4 gap-2">
-            <Plus className="w-4 h-4" /> Add
-          </Button>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <Button onClick={handleAdd} className="gap-2">
+              <Plus className="w-4 h-4" /> Add
+            </Button>
+            <div className="h-6 border-l border-border mx-1" />
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              onChange={handleCsvUpload}
+              className="hidden"
+            />
+            <Button
+              variant="outline"
+              className="gap-2"
+              disabled={uploading || !selectedSection}
+              onClick={() => fileInputRef.current?.click()}
+              title={!selectedSection ? 'Pick a section first' : 'Upload CSV (roll_no, name)'}
+            >
+              <Upload className="w-4 h-4" /> {uploading ? 'Uploading…' : 'Upload CSV'}
+            </Button>
+            <Button variant="ghost" size="sm" className="gap-1.5 text-xs" onClick={downloadCsvTemplate}>
+              <FileText className="w-3.5 h-3.5" /> Download template
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground mt-2">
+            CSV format: header row with <code>roll_no,name</code>. All rows are added to the section selected above.
+          </p>
         </div>
 
         <div className="bg-card rounded-xl p-6 card-shadow">

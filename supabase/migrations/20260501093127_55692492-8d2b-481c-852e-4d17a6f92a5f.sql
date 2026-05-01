@@ -1,0 +1,1 @@
+ALTER TABLE public.sections ADD COLUMN IF NOT EXISTS home_room_id UUID REFERENCES public.rooms(id) ON DELETE SET NULL;

@@ -16,11 +16,21 @@ interface Section {
   id: string;
   name: string;
   branch_id: string;
+  home_room_id?: string | null;
+}
+
+interface Room {
+  id: string;
+  name: string;
+  type: string;
+  building: string;
+  floor: number;
 }
 
 const BranchesPage = () => {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
+  const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Branch form
@@ -37,12 +47,14 @@ const BranchesPage = () => {
 
   const fetchData = async () => {
     setLoading(true);
-    const [branchRes, sectionRes] = await Promise.all([
+    const [branchRes, sectionRes, roomRes] = await Promise.all([
       supabase.from('branches').select('*').order('name'),
       supabase.from('sections').select('*').order('name'),
+      supabase.from('rooms').select('id, name, type, building, floor').eq('type', 'classroom').order('name'),
     ]);
     if (branchRes.data) setBranches(branchRes.data);
-    if (sectionRes.data) setSections(sectionRes.data);
+    if (sectionRes.data) setSections(sectionRes.data as Section[]);
+    if (roomRes.data) setRooms(roomRes.data as Room[]);
     setLoading(false);
   };
 
@@ -106,6 +118,13 @@ const BranchesPage = () => {
     const { error } = await supabase.from('sections').delete().eq('id', id);
     if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
     toast({ title: 'Section deleted' });
+    fetchData();
+  };
+
+  const handleSetHomeRoom = async (sectionId: string, roomId: string | null) => {
+    const { error } = await (supabase as any).from('sections').update({ home_room_id: roomId }).eq('id', sectionId);
+    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+    toast({ title: 'Home classroom updated' });
     fetchData();
   };
 
@@ -200,6 +219,17 @@ const BranchesPage = () => {
                           ) : (
                             <>
                               <span className="text-sm text-foreground flex-1 pl-2">{section.name}</span>
+                              <select
+                                value={section.home_room_id ?? ''}
+                                onChange={e => handleSetHomeRoom(section.id, e.target.value || null)}
+                                className="h-7 text-xs rounded border border-input bg-background px-2"
+                                title="Home classroom for this section"
+                              >
+                                <option value="">No home room</option>
+                                {rooms.map(r => (
+                                  <option key={r.id} value={r.id}>{r.name} ({r.building || '—'})</option>
+                                ))}
+                              </select>
                               <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => { setEditingSection(section); setEditSectionName(section.name); }}>
                                 <Pencil className="w-3 h-3" />
                               </Button>
@@ -210,6 +240,9 @@ const BranchesPage = () => {
                           )}
                         </div>
                       ))}
+                      <p className="text-xs text-muted-foreground mt-2 px-2">
+                        💡 Assign a home classroom to each section so the timetable generator uses it for theory classes.
+                      </p>
 
                       {/* Add section inline */}
                       <div className="flex items-center gap-2 mt-2 pt-2 border-t border-border">

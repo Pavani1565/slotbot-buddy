@@ -16,7 +16,7 @@ import {
 } from '@/lib/timetable-helpers';
 
 interface Branch { id: string; name: string; code: string; }
-interface Section { id: string; name: string; branch_id: string; }
+interface Section { id: string; name: string; branch_id: string; home_room_id?: string | null; }
 interface SubjectRow { id: string; name: string; code: string; type: string; hours_per_week: number; linked_subject_id: string | null; }
 interface FacultyRow { id: string; name: string; available_days: string[]; }
 interface RoomRow { id: string; name: string; type: string; capacity: number; building: string; floor: number; }
@@ -135,6 +135,14 @@ const GeneratePage = () => {
       const subjectHasFirstSlot: Record<string, boolean> = {};
       // Track which days already have a lab scheduled for THIS section
       const labDayUsed: Set<string> = new Set();
+      // Track which (faculty, day) pairs have already taught this section — prevents
+      // the same teacher coming to the same class for multiple subjects in one day.
+      const sectionFacultyDayUsed: Set<string> = new Set();
+
+      // Look up the section's preferred home classroom (if any)
+      const currentSection = sections.find(s => s.id === selectedSection);
+      const homeRoomId = currentSection?.home_room_id || null;
+      const homeRoom = homeRoomId ? rooms.find(r => r.id === homeRoomId) : null;
 
       // Initialize counters
       subjects.forEach(s => {
@@ -163,23 +171,53 @@ const GeneratePage = () => {
         const occ = getOcc(key);
         if (occ.facultyIds.has(facultyId)) return false;
 
+        // ENFORCE: this teacher has not already taught this section today
+        // (so a single faculty doesn't visit the same class for multiple subjects per day)
+        // Exceptions: continuation of the SAME subject (consecutive lab slots),
+        // or a linked theory-lab pair (pre-lab theory by the same lab teacher)
+        const alreadyTaughtToday = sectionFacultyDayUsed.has(`${facultyId}-${day}`);
+        const subj = subjects.find(s => s.id === subjectId);
+        const linkedIds = new Set<string>([subjectId]);
+        if (subj?.linked_subject_id) linkedIds.add(subj.linked_subject_id);
+        // Also include any subject whose linked_subject_id points back to this one
+        subjects.forEach(s => { if (s.linked_subject_id === subjectId) linkedIds.add(s.id); });
+        const continuingLinked = entries.some(
+          e => e.faculty_id === facultyId && e.day === day && linkedIds.has(e.subject_id),
+        );
+        if (alreadyTaughtToday && !continuingLinked) return false;
+
         // Check section-level: no duplicate subject in same slot
         if (entries.some(e => e.day === day && e.start_time === start)) {
-          // This section already has a class at this time
-          const existing = entries.find(e => e.day === day && e.start_time === start);
-          if (existing) return false;
+          return false;
         }
 
-        const suitableRooms = rooms.filter(r => r.type === roomType && !occ.roomIds.has(r.id));
-        if (suitableRooms.length === 0) return false;
+        // Pick room: prefer the section's home classroom for theory; else nearest free
+        let chosenRoomId: string | null = null;
+        if (roomType === 'classroom' && homeRoom && !occ.roomIds.has(homeRoom.id)) {
+          chosenRoomId = homeRoom.id;
+        } else {
+          const suitableRooms = rooms.filter(r => r.type === roomType && !occ.roomIds.has(r.id));
+          if (suitableRooms.length === 0) return false;
+          // Prefer rooms in the same building as the home room (proximity)
+          if (homeRoom) {
+            suitableRooms.sort((a, b) => {
+              const aSame = a.building === homeRoom.building ? 0 : 1;
+              const bSame = b.building === homeRoom.building ? 0 : 1;
+              if (aSame !== bSame) return aSame - bSame;
+              return Math.abs(a.floor - homeRoom.floor) - Math.abs(b.floor - homeRoom.floor);
+            });
+          }
+          chosenRoomId = suitableRooms[0].id;
+        }
 
         entries.push({
           day, start_time: start, end_time: end,
           subject_id: subjectId, faculty_id: facultyId,
-          room_id: suitableRooms[0].id, section_id: selectedSection,
+          room_id: chosenRoomId!, section_id: selectedSection,
         });
         occ.facultyIds.add(facultyId);
-        occ.roomIds.add(suitableRooms[0].id);
+        occ.roomIds.add(chosenRoomId!);
+        sectionFacultyDayUsed.add(`${facultyId}-${day}`);
         subjectScheduledHours[subjectId] = (subjectScheduledHours[subjectId] || 0) + 1;
         subjectDayUsed[subjectId].add(day);
         return true;
@@ -439,6 +477,29 @@ const GeneratePage = () => {
             </div>
           </div>
 
+          {/* Show live preview of slots derived from School Settings */}
+          {(() => {
+            const cfg = getSchoolConfig();
+            const previewSlots = generateSlotsFromConfig(cfg);
+            return (
+              <div className="bg-primary/5 border border-primary/20 rounded-lg p-3 mb-4 text-left">
+                <p className="text-xs font-medium text-foreground mb-1">
+                  Time slots from School Settings ({cfg.workingDays.length} working days, {previewSlots.length} periods/day):
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {previewSlots.map((s, i) => (
+                    <span key={i} className="text-[10px] px-2 py-0.5 rounded bg-background border border-border text-muted-foreground">
+                      {s.start}–{s.end}
+                    </span>
+                  ))}
+                </div>
+                <p className="text-[10px] text-muted-foreground mt-2">
+                  Change these in <strong>School Settings</strong>, then regenerate to apply.
+                </p>
+              </div>
+            );
+          })()}
+
           <div className="bg-muted/50 rounded-lg p-4 mb-6 text-left">
             <p className="text-sm font-medium text-foreground mb-2">Scheduling Rules Applied:</p>
             <ul className="text-xs text-muted-foreground space-y-1">
@@ -447,6 +508,8 @@ const GeneratePage = () => {
               <li>✓ Games/Sports always scheduled in the last period</li>
               <li>✓ Lab sessions get pre-lab theory in the immediately preceding slot</li>
               <li>✓ Only one lab subject per day per section</li>
+              <li>✓ A teacher visits a section for at most one subject per day (linked pre-lab + lab counts as one)</li>
+              <li>✓ Section's home classroom used for theory; nearby rooms preferred otherwise</li>
               <li>✓ Multi-teacher labs supported (any eligible faculty placed)</li>
               <li>✓ Faculty time-slot availability respected</li>
               <li>✓ No faculty or room clashes across sections</li>
