@@ -16,11 +16,21 @@ interface Section {
   id: string;
   name: string;
   branch_id: string;
+  home_room_id?: string | null;
+}
+
+interface Room {
+  id: string;
+  name: string;
+  type: string;
+  building: string;
+  floor: number;
 }
 
 const BranchesPage = () => {
   const [branches, setBranches] = useState<Branch[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
+  const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Branch form
@@ -37,12 +47,14 @@ const BranchesPage = () => {
 
   const fetchData = async () => {
     setLoading(true);
-    const [branchRes, sectionRes] = await Promise.all([
+    const [branchRes, sectionRes, roomRes] = await Promise.all([
       supabase.from('branches').select('*').order('name'),
       supabase.from('sections').select('*').order('name'),
+      supabase.from('rooms').select('id, name, type, building, floor').eq('type', 'classroom').order('name'),
     ]);
     if (branchRes.data) setBranches(branchRes.data);
-    if (sectionRes.data) setSections(sectionRes.data);
+    if (sectionRes.data) setSections(sectionRes.data as Section[]);
+    if (roomRes.data) setRooms(roomRes.data as Room[]);
     setLoading(false);
   };
 
