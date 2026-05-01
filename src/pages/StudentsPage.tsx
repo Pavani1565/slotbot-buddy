@@ -70,6 +70,74 @@ const StudentsPage = () => {
     fetchAll();
   };
 
+  /**
+   * Bulk-upload students from a CSV file.
+   * Expected columns (header row required): roll_no, name
+   * All students go into the section currently selected in the UI.
+   */
+  const handleCsvUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!selectedSection) {
+      toast({ title: 'Pick a section first', description: 'Select branch + section above before uploading.', variant: 'destructive' });
+      e.target.value = '';
+      return;
+    }
+    setUploading(true);
+    try {
+      const text = await file.text();
+      // Split on any newline, drop empty lines
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      if (lines.length < 2) {
+        toast({ title: 'Empty file', description: 'CSV needs a header row and at least one student.', variant: 'destructive' });
+        setUploading(false); e.target.value = ''; return;
+      }
+      // Parse header to find column indexes (case-insensitive)
+      const header = lines[0].split(',').map(h => h.trim().toLowerCase().replace(/^"|"$/g, ''));
+      const rollIdx = header.findIndex(h => h === 'roll_no' || h === 'rollno' || h === 'roll');
+      const nameIdx = header.findIndex(h => h === 'name' || h === 'student_name' || h === 'student');
+      if (rollIdx === -1 || nameIdx === -1) {
+        toast({ title: 'Missing columns', description: 'CSV must contain "roll_no" and "name" columns.', variant: 'destructive' });
+        setUploading(false); e.target.value = ''; return;
+      }
+      const rows = lines.slice(1).map(line => {
+        const cols = line.split(',').map(c => c.trim().replace(/^"|"$/g, ''));
+        return {
+          section_id: selectedSection,
+          roll_no: cols[rollIdx] || '',
+          name: cols[nameIdx] || '',
+        };
+      }).filter(r => r.roll_no && r.name);
+
+      if (rows.length === 0) {
+        toast({ title: 'No valid rows', description: 'Check that roll_no and name are filled in.', variant: 'destructive' });
+        setUploading(false); e.target.value = ''; return;
+      }
+
+      const { error } = await supabase.from('students').insert(rows);
+      if (error) {
+        toast({ title: 'Upload failed', description: error.message, variant: 'destructive' });
+      } else {
+        toast({ title: `${rows.length} students added` });
+        fetchAll();
+      }
+    } catch (err: any) {
+      toast({ title: 'Error', description: err.message, variant: 'destructive' });
+    }
+    setUploading(false);
+    e.target.value = '';
+  };
+
+  const downloadCsvTemplate = () => {
+    const csv = 'roll_no,name\n21CS001,Aarav Sharma\n21CS002,Priya Patel\n';
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'students_template.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const handleDelete = async (id: string) => {
     await supabase.from('students').delete().eq('id', id);
     fetchAll();
