@@ -204,9 +204,34 @@ const StudentsPage = () => {
             <Input placeholder="Roll No" value={rollNo} onChange={e => setRollNo(e.target.value)} maxLength={20} />
             <Input placeholder="Student Name" value={name} onChange={e => setName(e.target.value)} maxLength={100} />
           </div>
-          <Button onClick={handleAdd} className="mt-4 gap-2">
-            <Plus className="w-4 h-4" /> Add
-          </Button>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <Button onClick={handleAdd} className="gap-2">
+              <Plus className="w-4 h-4" /> Add
+            </Button>
+            <div className="h-6 border-l border-border mx-1" />
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              onChange={handleCsvUpload}
+              className="hidden"
+            />
+            <Button
+              variant="outline"
+              className="gap-2"
+              disabled={uploading || !selectedSection}
+              onClick={() => fileInputRef.current?.click()}
+              title={!selectedSection ? 'Pick a section first' : 'Upload CSV (roll_no, name)'}
+            >
+              <Upload className="w-4 h-4" /> {uploading ? 'Uploading…' : 'Upload CSV'}
+            </Button>
+            <Button variant="ghost" size="sm" className="gap-1.5 text-xs" onClick={downloadCsvTemplate}>
+              <FileText className="w-3.5 h-3.5" /> Download template
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground mt-2">
+            CSV format: header row with <code>roll_no,name</code>. All rows are added to the section selected above.
+          </p>
         </div>
 
         <div className="bg-card rounded-xl p-6 card-shadow">
