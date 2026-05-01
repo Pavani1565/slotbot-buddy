@@ -6,7 +6,8 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { toast } from '@/hooks/use-toast';
-import { Plus, Trash2, Users, Link2, Link2Off, Eye, Share2 } from 'lucide-react';
+import { Plus, Trash2, Users, Link2, Link2Off, Eye, Share2, Upload, FileText } from 'lucide-react';
+import { useRef } from 'react';
 
 interface Branch { id: string; code: string; name: string; }
 interface Section { id: string; name: string; branch_id: string; show_attendance: boolean; show_marks: boolean; }
