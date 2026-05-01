@@ -485,6 +485,8 @@ const GeneratePage = () => {
               <li>✓ Games/Sports always scheduled in the last period</li>
               <li>✓ Lab sessions get pre-lab theory in the immediately preceding slot</li>
               <li>✓ Only one lab subject per day per section</li>
+              <li>✓ A teacher visits a section for at most one subject per day (linked pre-lab + lab counts as one)</li>
+              <li>✓ Section's home classroom used for theory; nearby rooms preferred otherwise</li>
               <li>✓ Multi-teacher labs supported (any eligible faculty placed)</li>
               <li>✓ Faculty time-slot availability respected</li>
               <li>✓ No faculty or room clashes across sections</li>
