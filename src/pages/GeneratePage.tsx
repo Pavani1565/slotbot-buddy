@@ -16,7 +16,7 @@ import {
 } from '@/lib/timetable-helpers';
 
 interface Branch { id: string; name: string; code: string; }
-interface Section { id: string; name: string; branch_id: string; }
+interface Section { id: string; name: string; branch_id: string; home_room_id?: string | null; }
 interface SubjectRow { id: string; name: string; code: string; type: string; hours_per_week: number; linked_subject_id: string | null; }
 interface FacultyRow { id: string; name: string; available_days: string[]; }
 interface RoomRow { id: string; name: string; type: string; capacity: number; building: string; floor: number; }
@@ -135,6 +135,14 @@ const GeneratePage = () => {
       const subjectHasFirstSlot: Record<string, boolean> = {};
       // Track which days already have a lab scheduled for THIS section
       const labDayUsed: Set<string> = new Set();
+      // Track which (faculty, day) pairs have already taught this section — prevents
+      // the same teacher coming to the same class for multiple subjects in one day.
+      const sectionFacultyDayUsed: Set<string> = new Set();
+
+      // Look up the section's preferred home classroom (if any)
+      const currentSection = sections.find(s => s.id === selectedSection);
+      const homeRoomId = currentSection?.home_room_id || null;
+      const homeRoom = homeRoomId ? rooms.find(r => r.id === homeRoomId) : null;
 
       // Initialize counters
       subjects.forEach(s => {
@@ -163,23 +171,42 @@ const GeneratePage = () => {
         const occ = getOcc(key);
         if (occ.facultyIds.has(facultyId)) return false;
 
+        // ENFORCE: this teacher has not already taught this section today
+        // (so a single faculty doesn't visit the same class for multiple subjects per day)
+        if (sectionFacultyDayUsed.has(`${facultyId}-${day}`)) return false;
+
         // Check section-level: no duplicate subject in same slot
         if (entries.some(e => e.day === day && e.start_time === start)) {
-          // This section already has a class at this time
-          const existing = entries.find(e => e.day === day && e.start_time === start);
-          if (existing) return false;
+          return false;
         }
 
-        const suitableRooms = rooms.filter(r => r.type === roomType && !occ.roomIds.has(r.id));
-        if (suitableRooms.length === 0) return false;
+        // Pick room: prefer the section's home classroom for theory; else nearest free
+        let chosenRoomId: string | null = null;
+        if (roomType === 'classroom' && homeRoom && !occ.roomIds.has(homeRoom.id)) {
+          chosenRoomId = homeRoom.id;
+        } else {
+          const suitableRooms = rooms.filter(r => r.type === roomType && !occ.roomIds.has(r.id));
+          if (suitableRooms.length === 0) return false;
+          // Prefer rooms in the same building as the home room (proximity)
+          if (homeRoom) {
+            suitableRooms.sort((a, b) => {
+              const aSame = a.building === homeRoom.building ? 0 : 1;
+              const bSame = b.building === homeRoom.building ? 0 : 1;
+              if (aSame !== bSame) return aSame - bSame;
+              return Math.abs(a.floor - homeRoom.floor) - Math.abs(b.floor - homeRoom.floor);
+            });
+          }
+          chosenRoomId = suitableRooms[0].id;
+        }
 
         entries.push({
           day, start_time: start, end_time: end,
           subject_id: subjectId, faculty_id: facultyId,
-          room_id: suitableRooms[0].id, section_id: selectedSection,
+          room_id: chosenRoomId!, section_id: selectedSection,
         });
         occ.facultyIds.add(facultyId);
-        occ.roomIds.add(suitableRooms[0].id);
+        occ.roomIds.add(chosenRoomId!);
+        sectionFacultyDayUsed.add(`${facultyId}-${day}`);
         subjectScheduledHours[subjectId] = (subjectScheduledHours[subjectId] || 0) + 1;
         subjectDayUsed[subjectId].add(day);
         return true;
