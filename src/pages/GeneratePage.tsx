@@ -173,12 +173,18 @@ const GeneratePage = () => {
 
         // ENFORCE: this teacher has not already taught this section today
         // (so a single faculty doesn't visit the same class for multiple subjects per day)
-        // Exception: continuation of the SAME subject (e.g. consecutive lab slots)
+        // Exceptions: continuation of the SAME subject (consecutive lab slots),
+        // or a linked theory-lab pair (pre-lab theory by the same lab teacher)
         const alreadyTaughtToday = sectionFacultyDayUsed.has(`${facultyId}-${day}`);
-        const continuingSameSubject = entries.some(
-          e => e.faculty_id === facultyId && e.day === day && e.subject_id === subjectId,
+        const subj = subjects.find(s => s.id === subjectId);
+        const linkedIds = new Set<string>([subjectId]);
+        if (subj?.linked_subject_id) linkedIds.add(subj.linked_subject_id);
+        // Also include any subject whose linked_subject_id points back to this one
+        subjects.forEach(s => { if (s.linked_subject_id === subjectId) linkedIds.add(s.id); });
+        const continuingLinked = entries.some(
+          e => e.faculty_id === facultyId && e.day === day && linkedIds.has(e.subject_id),
         );
-        if (alreadyTaughtToday && !continuingSameSubject) return false;
+        if (alreadyTaughtToday && !continuingLinked) return false;
 
         // Check section-level: no duplicate subject in same slot
         if (entries.some(e => e.day === day && e.start_time === start)) {
