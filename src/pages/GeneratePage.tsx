@@ -173,7 +173,12 @@ const GeneratePage = () => {
 
         // ENFORCE: this teacher has not already taught this section today
         // (so a single faculty doesn't visit the same class for multiple subjects per day)
-        if (sectionFacultyDayUsed.has(`${facultyId}-${day}`)) return false;
+        // Exception: continuation of the SAME subject (e.g. consecutive lab slots)
+        const alreadyTaughtToday = sectionFacultyDayUsed.has(`${facultyId}-${day}`);
+        const continuingSameSubject = entries.some(
+          e => e.faculty_id === facultyId && e.day === day && e.subject_id === subjectId,
+        );
+        if (alreadyTaughtToday && !continuingSameSubject) return false;
 
         // Check section-level: no duplicate subject in same slot
         if (entries.some(e => e.day === day && e.start_time === start)) {
