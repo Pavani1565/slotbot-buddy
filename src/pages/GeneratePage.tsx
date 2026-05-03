@@ -384,21 +384,22 @@ const GeneratePage = () => {
         const remaining = subject.hours_per_week - (subjectScheduledHours[subject.id] || 0);
         if (remaining <= 0) continue;
 
-        // Build prioritized slot list: morning first, avoid last
+        // Build prioritized slot list: morning first; last slot allowed only as fallback
+        // (avoids leaving the last period empty when there are no games subjects)
         const prioritizedSlots: { day: string; slot: SlotDef; index: number }[] = [];
         for (const day of workingDays) {
           if (subjectDayUsed[subject.id].has(day)) continue; // 1 per day
           for (let i = 0; i < slotDefs.length; i++) {
-            if (i === lastSlotIndex) continue; // never last period for theory
             prioritizedSlots.push({ day, slot: slotDefs[i], index: i });
           }
         }
 
-        // Sort: morning slots first
+        // Sort: morning > afternoon > last period (last is the fallback bucket)
         prioritizedSlots.sort((a, b) => {
-          const aMorning = a.index < morningEndIndex ? 0 : 1;
-          const bMorning = b.index < morningEndIndex ? 0 : 1;
-          if (aMorning !== bMorning) return aMorning - bMorning;
+          const bucket = (idx: number) => idx === lastSlotIndex ? 2 : (idx < morningEndIndex ? 0 : 1);
+          const ab = bucket(a.index);
+          const bb = bucket(b.index);
+          if (ab !== bb) return ab - bb;
           return a.index - b.index;
         });
 
