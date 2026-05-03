@@ -139,9 +139,19 @@ const GeneratePage = () => {
       // the same teacher coming to the same class for multiple subjects in one day.
       const sectionFacultyDayUsed: Set<string> = new Set();
 
-      // Look up the section's preferred home classroom (if any)
+      // Look up the section's preferred home classroom.
+      // Priority: explicit home_room_id > a classroom linked to this section >
+      // a classroom linked to this section's branch.
       const currentSection = sections.find(s => s.id === selectedSection);
-      const homeRoomId = currentSection?.home_room_id || null;
+      const sectionLinkedRoom = rooms.find(r => r.type === 'classroom' && (r as any).section_id === selectedSection);
+      const branchLinkedRoom = currentSection
+        ? rooms.find(r => r.type === 'classroom' && (r as any).branch_id === currentSection.branch_id && !(r as any).section_id)
+        : undefined;
+      const homeRoomId =
+        currentSection?.home_room_id ||
+        sectionLinkedRoom?.id ||
+        branchLinkedRoom?.id ||
+        null;
       const homeRoom = homeRoomId ? rooms.find(r => r.id === homeRoomId) : null;
 
       // Initialize counters
