@@ -219,17 +219,6 @@ const BranchesPage = () => {
                           ) : (
                             <>
                               <span className="text-sm text-foreground flex-1 pl-2">{section.name}</span>
-                              <select
-                                value={section.home_room_id ?? ''}
-                                onChange={e => handleSetHomeRoom(section.id, e.target.value || null)}
-                                className="h-7 text-xs rounded border border-input bg-background px-2"
-                                title="Home classroom for this section"
-                              >
-                                <option value="">No home room</option>
-                                {rooms.map(r => (
-                                  <option key={r.id} value={r.id}>{r.name} ({r.building || '—'})</option>
-                                ))}
-                              </select>
                               <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => { setEditingSection(section); setEditSectionName(section.name); }}>
                                 <Pencil className="w-3 h-3" />
                               </Button>
@@ -241,7 +230,7 @@ const BranchesPage = () => {
                         </div>
                       ))}
                       <p className="text-xs text-muted-foreground mt-2 px-2">
-                        💡 Assign a home classroom to each section so the timetable generator uses it for theory classes.
+                        💡 Add classrooms in <strong>Add Classrooms</strong> and link them to this branch/section there.
                       </p>
 
                       {/* Add section inline */}
