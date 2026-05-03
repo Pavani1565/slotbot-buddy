@@ -1,11 +1,16 @@
-import { Users, BookOpen, Building, FlaskConical, CalendarClock, UserX, Table, Settings, ArrowLeft, LogOut, GitBranch, GraduationCap } from 'lucide-react';
+import { Users, BookOpen, Building, FlaskConical, CalendarClock, UserX, Table, Settings, ArrowLeft, LogOut, GitBranch, GraduationCap, Sparkles, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import DashboardCard from '@/components/DashboardCard';
+import { Button } from '@/components/ui/button';
+import { loadSampleData } from '@/lib/sampleData';
+import { toast } from 'sonner';
 
 const Dashboard = () => {
   const { signOut } = useAuth();
   const navigate = useNavigate();
+  const [seeding, setSeeding] = useState(false);
 
   const cards = [
     { title: 'School Settings', description: 'Days, hours & breaks', icon: Settings, to: '/settings', color: 'bg-muted' },
@@ -19,6 +24,25 @@ const Dashboard = () => {
     { title: 'Mark Absent', description: 'Handle faculty absence', icon: UserX, to: '/absence', color: 'bg-secondary' },
     { title: 'View Timetable', description: 'Weekly schedule view', icon: Table, to: '/timetable', color: 'bg-accent' },
   ];
+
+  const handleSeed = async () => {
+    if (seeding) return;
+    const ok = window.confirm(
+      'Load demo data?\n\nThis adds example branches, sections, subjects, faculty, rooms, students and exam types.\n\nIt will NOT delete or overwrite anything you already have — duplicates are skipped.'
+    );
+    if (!ok) return;
+    setSeeding(true);
+    try {
+      const r = await loadSampleData();
+      toast.success(
+        `Sample data loaded — added ${r.branches} branches, ${r.sections} sections, ${r.subjects} subjects, ${r.faculty} faculty, ${r.rooms} rooms, ${r.students} students, ${r.examTypes} exam types.${r.skipped.length ? ` (${r.skipped.length} already existed — skipped)` : ''}`
+      );
+    } catch (e: any) {
+      toast.error(`Failed to load sample data: ${e?.message || e}`);
+    } finally {
+      setSeeding(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -41,13 +65,26 @@ const Dashboard = () => {
       </header>
 
       <main className="max-w-5xl mx-auto px-6 py-10">
-        <h2 className="text-2xl font-display font-bold text-foreground mb-2">Edit Timetable</h2>
-        <p className="text-muted-foreground mb-8">Select a module to get started</p>
+        <div className="flex flex-wrap items-start justify-between gap-4 mb-8">
+          <div>
+            <h2 className="text-2xl font-display font-bold text-foreground mb-2">Edit Timetable</h2>
+            <p className="text-muted-foreground">Select a module to get started</p>
+          </div>
+          <Button onClick={handleSeed} disabled={seeding} variant="outline" className="gap-2">
+            {seeding ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+            {seeding ? 'Loading…' : 'Load Sample Data'}
+          </Button>
+        </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {cards.map(card => (
             <DashboardCard key={card.to} {...card} />
           ))}
+        </div>
+
+        <div className="mt-8 p-4 rounded-xl bg-muted/40 border border-border text-sm text-muted-foreground">
+          <p className="font-medium text-foreground mb-1">💡 Tip for viva / first run</p>
+          <p>Click <span className="font-medium text-foreground">Load Sample Data</span> to populate the system with example branches (CSE, ECE), sections, subjects (with linked theory–lab pairs), faculty (including a second lab teacher), rooms, 10 students, and exam types. After that go to <span className="font-medium text-foreground">Generate Timetable</span> to see it in action. Your existing data stays untouched.</p>
         </div>
       </main>
     </div>
