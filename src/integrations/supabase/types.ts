@@ -352,33 +352,54 @@ export type Database = {
       }
       rooms: {
         Row: {
+          branch_id: string | null
           building: string
           capacity: number
           created_at: string
           floor: number
           id: string
           name: string
+          section_id: string | null
           type: string
         }
         Insert: {
+          branch_id?: string | null
           building?: string
           capacity?: number
           created_at?: string
           floor?: number
           id?: string
           name: string
+          section_id?: string | null
           type?: string
         }
         Update: {
+          branch_id?: string | null
           building?: string
           capacity?: number
           created_at?: string
           floor?: number
           id?: string
           name?: string
+          section_id?: string | null
           type?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "rooms_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "rooms_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "sections"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       sections: {
         Row: {
