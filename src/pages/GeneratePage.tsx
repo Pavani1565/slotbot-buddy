@@ -139,9 +139,19 @@ const GeneratePage = () => {
       // the same teacher coming to the same class for multiple subjects in one day.
       const sectionFacultyDayUsed: Set<string> = new Set();
 
-      // Look up the section's preferred home classroom (if any)
+      // Look up the section's preferred home classroom.
+      // Priority: explicit home_room_id > a classroom linked to this section >
+      // a classroom linked to this section's branch.
       const currentSection = sections.find(s => s.id === selectedSection);
-      const homeRoomId = currentSection?.home_room_id || null;
+      const sectionLinkedRoom = rooms.find(r => r.type === 'classroom' && (r as any).section_id === selectedSection);
+      const branchLinkedRoom = currentSection
+        ? rooms.find(r => r.type === 'classroom' && (r as any).branch_id === currentSection.branch_id && !(r as any).section_id)
+        : undefined;
+      const homeRoomId =
+        currentSection?.home_room_id ||
+        sectionLinkedRoom?.id ||
+        branchLinkedRoom?.id ||
+        null;
       const homeRoom = homeRoomId ? rooms.find(r => r.id === homeRoomId) : null;
 
       // Initialize counters
@@ -384,21 +394,22 @@ const GeneratePage = () => {
         const remaining = subject.hours_per_week - (subjectScheduledHours[subject.id] || 0);
         if (remaining <= 0) continue;
 
-        // Build prioritized slot list: morning first, avoid last
+        // Build prioritized slot list: morning first; last slot allowed only as fallback
+        // (avoids leaving the last period empty when there are no games subjects)
         const prioritizedSlots: { day: string; slot: SlotDef; index: number }[] = [];
         for (const day of workingDays) {
           if (subjectDayUsed[subject.id].has(day)) continue; // 1 per day
           for (let i = 0; i < slotDefs.length; i++) {
-            if (i === lastSlotIndex) continue; // never last period for theory
             prioritizedSlots.push({ day, slot: slotDefs[i], index: i });
           }
         }
 
-        // Sort: morning slots first
+        // Sort: morning > afternoon > last period (last is the fallback bucket)
         prioritizedSlots.sort((a, b) => {
-          const aMorning = a.index < morningEndIndex ? 0 : 1;
-          const bMorning = b.index < morningEndIndex ? 0 : 1;
-          if (aMorning !== bMorning) return aMorning - bMorning;
+          const bucket = (idx: number) => idx === lastSlotIndex ? 2 : (idx < morningEndIndex ? 0 : 1);
+          const ab = bucket(a.index);
+          const bb = bucket(b.index);
+          if (ab !== bb) return ab - bb;
           return a.index - b.index;
         });
 
@@ -504,7 +515,7 @@ const GeneratePage = () => {
             <p className="text-sm font-medium text-foreground mb-2">Scheduling Rules Applied:</p>
             <ul className="text-xs text-muted-foreground space-y-1">
               <li>✓ Each subject guaranteed at least one first-period class</li>
-              <li>✓ Theory subjects prefer morning slots, never last period</li>
+              <li>✓ Theory subjects prefer morning slots; last period filled only if needed</li>
               <li>✓ Games/Sports always scheduled in the last period</li>
               <li>✓ Lab sessions get pre-lab theory in the immediately preceding slot</li>
               <li>✓ Only one lab subject per day per section</li>

@@ -224,12 +224,20 @@ const StudentsPage = () => {
             >
               <Upload className="w-4 h-4" /> {uploading ? 'Uploading…' : 'Upload CSV'}
             </Button>
-            <Button variant="ghost" size="sm" className="gap-1.5 text-xs" onClick={downloadCsvTemplate}>
-              <FileText className="w-3.5 h-3.5" /> Download template
+            <Button
+              variant="ghost"
+              size="sm"
+              className="gap-1.5 text-xs"
+              onClick={downloadCsvTemplate}
+              title="Download a sample CSV file showing the exact format. Open it in Excel, fill in your students, save as CSV, then use Upload CSV."
+            >
+              <FileText className="w-3.5 h-3.5" /> Download sample CSV
             </Button>
           </div>
           <p className="text-xs text-muted-foreground mt-2">
-            CSV format: header row with <code>roll_no,name</code>. All rows are added to the section selected above.
+            <strong>How bulk upload works:</strong> Click <em>Download sample CSV</em> to get a ready-made file with the right columns
+            (<code>roll_no, name</code>). Open it in Excel/Sheets, replace the sample rows with your students, save as CSV, then click
+            <em> Upload CSV</em>. All rows are added to the section selected above — no need to type each student.
           </p>
         </div>
 
