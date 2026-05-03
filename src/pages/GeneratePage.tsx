@@ -505,7 +505,7 @@ const GeneratePage = () => {
             <p className="text-sm font-medium text-foreground mb-2">Scheduling Rules Applied:</p>
             <ul className="text-xs text-muted-foreground space-y-1">
               <li>✓ Each subject guaranteed at least one first-period class</li>
-              <li>✓ Theory subjects prefer morning slots, never last period</li>
+              <li>✓ Theory subjects prefer morning slots; last period filled only if needed</li>
               <li>✓ Games/Sports always scheduled in the last period</li>
               <li>✓ Lab sessions get pre-lab theory in the immediately preceding slot</li>
               <li>✓ Only one lab subject per day per section</li>
