@@ -34,25 +34,6 @@ const Dashboard = () => {
     { title: 'View Timetable', description: 'Weekly schedule view', icon: Table, to: '/timetable', color: 'bg-accent' },
   ];
 
-  const handleSeed = async () => {
-    if (seeding) return;
-    const ok = window.confirm(
-      'Load demo data?\n\nThis adds example branches, sections, subjects, faculty, rooms, students and exam types.\n\nIt will NOT delete or overwrite anything you already have — duplicates are skipped.'
-    );
-    if (!ok) return;
-    setSeeding(true);
-    try {
-      const r = await loadSampleData();
-      toast.success(
-        `Sample data loaded — added ${r.branches} branches, ${r.sections} sections, ${r.subjects} subjects, ${r.faculty} faculty, ${r.rooms} rooms, ${r.students} students, ${r.examTypes} exam types.${r.skipped.length ? ` (${r.skipped.length} already existed — skipped)` : ''}`
-      );
-    } catch (e: any) {
-      toast.error(`Failed to load sample data: ${e?.message || e}`);
-    } finally {
-      setSeeding(false);
-    }
-  };
-
   return (
     <div className="min-h-screen bg-background">
       <header className="bg-card border-b border-border px-6 py-5">
