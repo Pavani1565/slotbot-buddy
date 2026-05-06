@@ -1,16 +1,25 @@
-import { Users, BookOpen, Building, FlaskConical, CalendarClock, UserX, Table, Settings, ArrowLeft, LogOut, GitBranch, GraduationCap, Sparkles, Loader2 } from 'lucide-react';
+import { Users, BookOpen, Building, FlaskConical, CalendarClock, UserX, Table, Settings, ArrowLeft, LogOut, GitBranch, GraduationCap } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { useState } from 'react';
+import { useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import DashboardCard from '@/components/DashboardCard';
-import { Button } from '@/components/ui/button';
 import { loadSampleData } from '@/lib/sampleData';
-import { toast } from 'sonner';
+
+// Auto-seed example data once per browser. Idempotent — existing rows are skipped,
+// so all add/edit/delete features continue to work normally afterwards.
+const SEED_FLAG = 'sample_data_seeded_v1';
 
 const Dashboard = () => {
   const { signOut } = useAuth();
   const navigate = useNavigate();
-  const [seeding, setSeeding] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (localStorage.getItem(SEED_FLAG)) return;
+    loadSampleData()
+      .then(() => localStorage.setItem(SEED_FLAG, '1'))
+      .catch(() => { /* silent — user can still add data manually */ });
+  }, []);
 
   const cards = [
     { title: 'School Settings', description: 'Days, hours & breaks', icon: Settings, to: '/settings', color: 'bg-muted' },
