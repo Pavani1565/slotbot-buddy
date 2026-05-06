@@ -64,10 +64,14 @@ export async function loadSampleData(): Promise<SeedReport> {
   // ---------- SUBJECTS ----------
   const subjectSeeds = [
     { code: 'CS101', name: 'Data Structures', type: 'theory', hours_per_week: 4, color_index: 0 },
-    { code: 'CS102', name: 'Operating Systems', type: 'theory', hours_per_week: 3, color_index: 1 },
-    { code: 'CS103', name: 'Database Systems', type: 'theory', hours_per_week: 3, color_index: 2 },
+    { code: 'CS102', name: 'Operating Systems', type: 'theory', hours_per_week: 4, color_index: 1 },
+    { code: 'CS103', name: 'Database Systems', type: 'theory', hours_per_week: 4, color_index: 2 },
+    { code: 'CS104', name: 'Computer Networks', type: 'theory', hours_per_week: 3, color_index: 4 },
+    { code: 'CS105', name: 'Software Engineering', type: 'theory', hours_per_week: 3, color_index: 5 },
+    { code: 'MA101', name: 'Discrete Mathematics', type: 'theory', hours_per_week: 3, color_index: 6 },
     { code: 'CS201L', name: 'DS Lab', type: 'lab', hours_per_week: 2, color_index: 0 },
     { code: 'CS202L', name: 'DBMS Lab', type: 'lab', hours_per_week: 2, color_index: 2 },
+    { code: 'CS203L', name: 'Networks Lab', type: 'lab', hours_per_week: 2, color_index: 4 },
     { code: 'EC101', name: 'Digital Electronics', type: 'theory', hours_per_week: 3, color_index: 3 },
   ];
   const subjectMap: Record<string, string> = {}; // code -> id
@@ -78,8 +82,8 @@ export async function loadSampleData(): Promise<SeedReport> {
     if (!error && data) { subjectMap[s.code] = data.id; report.subjects++; }
   }
 
-  // Link DS Lab <-> Data Structures, DBMS Lab <-> DBMS (theory-lab pairing)
-  const linkPairs = [['CS201L', 'CS101'], ['CS202L', 'CS103']];
+  // Link labs to their theory pairs
+  const linkPairs = [['CS201L', 'CS101'], ['CS202L', 'CS103'], ['CS203L', 'CS104']];
   for (const [labCode, theoryCode] of linkPairs) {
     if (subjectMap[labCode] && subjectMap[theoryCode]) {
       await supabase.from('subjects')
@@ -94,7 +98,8 @@ export async function loadSampleData(): Promise<SeedReport> {
     { name: 'Room 102', type: 'classroom', floor: 1, capacity: 60, branch: 'CSE', section: 'B' },
     { name: 'Room 201', type: 'classroom', floor: 2, capacity: 60, branch: 'ECE', section: 'A' },
     { name: 'Lab 1', type: 'lab', floor: 1, capacity: 30, branch: 'CSE', section: null },
-    { name: 'Lab 2', type: 'lab', floor: 2, capacity: 30, branch: 'ECE', section: null },
+    { name: 'Lab 2', type: 'lab', floor: 1, capacity: 30, branch: 'CSE', section: null },
+    { name: 'Lab 3', type: 'lab', floor: 2, capacity: 30, branch: 'ECE', section: null },
   ];
   for (const r of roomSeeds) {
     const { data: existing } = await supabase.from('rooms').select('id').eq('name', r.name).maybeSingle();
@@ -113,7 +118,10 @@ export async function loadSampleData(): Promise<SeedReport> {
     { name: 'Dr. Asha Rao', department: 'CSE', subjects: ['CS101', 'CS201L'], sections: ['CSE-A', 'CSE-B'] },
     { name: 'Prof. Vikram Singh', department: 'CSE', subjects: ['CS102'], sections: ['CSE-A', 'CSE-B'] },
     { name: 'Dr. Meera Iyer', department: 'CSE', subjects: ['CS103', 'CS202L'], sections: ['CSE-A', 'CSE-B'] },
-    { name: 'Mr. Karthik Reddy', department: 'CSE', subjects: ['CS201L', 'CS202L'], sections: ['CSE-A', 'CSE-B'] }, // 2nd lab teacher
+    { name: 'Mr. Karthik Reddy', department: 'CSE', subjects: ['CS104', 'CS203L'], sections: ['CSE-A', 'CSE-B'] },
+    { name: 'Ms. Sneha Pillai', department: 'CSE', subjects: ['CS105'], sections: ['CSE-A', 'CSE-B'] },
+    { name: 'Dr. Rajesh Kumar', department: 'CSE', subjects: ['MA101'], sections: ['CSE-A', 'CSE-B'] },
+    { name: 'Mr. Arjun Das', department: 'CSE', subjects: ['CS201L', 'CS202L', 'CS203L'], sections: ['CSE-A', 'CSE-B'] }, // backup lab teacher (substitute pool)
     { name: 'Dr. Priya Nair', department: 'ECE', subjects: ['EC101'], sections: ['ECE-A'] },
   ];
   const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
