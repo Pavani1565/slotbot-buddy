@@ -55,26 +55,15 @@ const Dashboard = () => {
       </header>
 
       <main className="max-w-5xl mx-auto px-6 py-10">
-        <div className="flex flex-wrap items-start justify-between gap-4 mb-8">
-          <div>
-            <h2 className="text-2xl font-display font-bold text-foreground mb-2">Edit Timetable</h2>
-            <p className="text-muted-foreground">Select a module to get started</p>
-          </div>
-          <Button onClick={handleSeed} disabled={seeding} variant="outline" className="gap-2">
-            {seeding ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-            {seeding ? 'Loading…' : 'Load Sample Data'}
-          </Button>
+        <div className="mb-8">
+          <h2 className="text-2xl font-display font-bold text-foreground mb-2">Edit Timetable</h2>
+          <p className="text-muted-foreground">Select a module to get started</p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {cards.map(card => (
             <DashboardCard key={card.to} {...card} />
           ))}
-        </div>
-
-        <div className="mt-8 p-4 rounded-xl bg-muted/40 border border-border text-sm text-muted-foreground">
-          <p className="font-medium text-foreground mb-1">💡 Tip for viva / first run</p>
-          <p>Click <span className="font-medium text-foreground">Load Sample Data</span> to populate the system with example branches (CSE, ECE), sections, subjects (with linked theory–lab pairs), faculty (including a second lab teacher), rooms, 10 students, and exam types. After that go to <span className="font-medium text-foreground">Generate Timetable</span> to see it in action. Your existing data stays untouched.</p>
         </div>
       </main>
     </div>
