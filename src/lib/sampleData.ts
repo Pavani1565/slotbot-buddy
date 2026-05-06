@@ -82,8 +82,8 @@ export async function loadSampleData(): Promise<SeedReport> {
     if (!error && data) { subjectMap[s.code] = data.id; report.subjects++; }
   }
 
-  // Link DS Lab <-> Data Structures, DBMS Lab <-> DBMS (theory-lab pairing)
-  const linkPairs = [['CS201L', 'CS101'], ['CS202L', 'CS103']];
+  // Link labs to their theory pairs
+  const linkPairs = [['CS201L', 'CS101'], ['CS202L', 'CS103'], ['CS203L', 'CS104']];
   for (const [labCode, theoryCode] of linkPairs) {
     if (subjectMap[labCode] && subjectMap[theoryCode]) {
       await supabase.from('subjects')
