@@ -98,7 +98,8 @@ export async function loadSampleData(): Promise<SeedReport> {
     { name: 'Room 102', type: 'classroom', floor: 1, capacity: 60, branch: 'CSE', section: 'B' },
     { name: 'Room 201', type: 'classroom', floor: 2, capacity: 60, branch: 'ECE', section: 'A' },
     { name: 'Lab 1', type: 'lab', floor: 1, capacity: 30, branch: 'CSE', section: null },
-    { name: 'Lab 2', type: 'lab', floor: 2, capacity: 30, branch: 'ECE', section: null },
+    { name: 'Lab 2', type: 'lab', floor: 1, capacity: 30, branch: 'CSE', section: null },
+    { name: 'Lab 3', type: 'lab', floor: 2, capacity: 30, branch: 'ECE', section: null },
   ];
   for (const r of roomSeeds) {
     const { data: existing } = await supabase.from('rooms').select('id').eq('name', r.name).maybeSingle();
