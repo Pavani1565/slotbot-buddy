@@ -105,15 +105,26 @@ const AbsencePage = () => {
       }));
 
       // Get faculty + availability + entries; pick ANY free faculty in same department
-      const [allEntriesRes, allFacultyRes, allFacAvailRes] = await Promise.all([
+      const today = new Date().toISOString().split('T')[0];
+      const [allEntriesRes, allFacultyRes, allFacAvailRes, todayAbsRes] = await Promise.all([
         supabase.from('timetable_entries').select('*'),
         supabase.from('faculty').select('*'),
         supabase.from('faculty_availability').select('*'),
+        supabase.from('absences').select('faculty_id, absence_type').eq('absence_date', today),
       ]);
 
       const allEntries = (allEntriesRes.data || []) as any[];
       const allFaculty = (allFacultyRes.data || []) as FacultyRow[];
       const facAvailMap = buildFacultyAvailabilityMap((allFacAvailRes.data || []) as any[]);
+
+      // Build a set of faculty IDs that are unavailable today (already absent — including the current one)
+      const absentTodayIds = new Set<string>([selectedFaculty]);
+      for (const a of (todayAbsRes.data || []) as any[]) {
+        // Treat any absence today as a conflict (simplified — covers full-day cleanly;
+        // morning/afternoon overlaps are also blocked to be safe so the same teacher
+        // is never asked to substitute when they themselves are out)
+        absentTodayIds.add(a.faculty_id);
+      }
 
       const absentFaculty = allFaculty.find(f => f.id === selectedFaculty);
       const absentDept = absentFaculty?.department || '';
@@ -123,10 +134,10 @@ const AbsencePage = () => {
       const details: string[] = [];
 
       for (const entry of affected) {
-        // Eligible substitutes: same department, NOT the absent person,
+        // Eligible substitutes: same department, NOT absent today,
         // available that day/slot, and not already busy in any other section
         const candidatePool = allFaculty.filter(f =>
-          f.id !== selectedFaculty &&
+          !absentTodayIds.has(f.id) &&
           (f.department || '') === absentDept
         );
 
