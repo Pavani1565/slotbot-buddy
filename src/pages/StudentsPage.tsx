@@ -235,9 +235,9 @@ const StudentsPage = () => {
             </Button>
           </div>
           <p className="text-xs text-muted-foreground mt-2">
-            <strong>How bulk upload works:</strong> Click <em>Download sample CSV</em> to get a ready-made file with the right columns
-            (<code>roll_no, name</code>). Open it in Excel/Sheets, replace the sample rows with your students, save as CSV, then click
-            <em> Upload CSV</em>. All rows are added to the section selected above — no need to type each student.
+            <strong>How bulk upload works:</strong> Your CSV must have a header row with at least <code>roll_no</code> and <code>name</code> columns.
+            <strong> Extra columns are allowed</strong> (e.g. email, phone, gender, dob, parent_name) — they are simply ignored and only
+            roll number + name are imported. Column order doesn't matter. All rows go into the section selected above.
           </p>
         </div>
 
