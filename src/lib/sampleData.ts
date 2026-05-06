@@ -118,7 +118,10 @@ export async function loadSampleData(): Promise<SeedReport> {
     { name: 'Dr. Asha Rao', department: 'CSE', subjects: ['CS101', 'CS201L'], sections: ['CSE-A', 'CSE-B'] },
     { name: 'Prof. Vikram Singh', department: 'CSE', subjects: ['CS102'], sections: ['CSE-A', 'CSE-B'] },
     { name: 'Dr. Meera Iyer', department: 'CSE', subjects: ['CS103', 'CS202L'], sections: ['CSE-A', 'CSE-B'] },
-    { name: 'Mr. Karthik Reddy', department: 'CSE', subjects: ['CS201L', 'CS202L'], sections: ['CSE-A', 'CSE-B'] }, // 2nd lab teacher
+    { name: 'Mr. Karthik Reddy', department: 'CSE', subjects: ['CS104', 'CS203L'], sections: ['CSE-A', 'CSE-B'] },
+    { name: 'Ms. Sneha Pillai', department: 'CSE', subjects: ['CS105'], sections: ['CSE-A', 'CSE-B'] },
+    { name: 'Dr. Rajesh Kumar', department: 'CSE', subjects: ['MA101'], sections: ['CSE-A', 'CSE-B'] },
+    { name: 'Mr. Arjun Das', department: 'CSE', subjects: ['CS201L', 'CS202L', 'CS203L'], sections: ['CSE-A', 'CSE-B'] }, // backup lab teacher (substitute pool)
     { name: 'Dr. Priya Nair', department: 'ECE', subjects: ['EC101'], sections: ['ECE-A'] },
   ];
   const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
