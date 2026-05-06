@@ -133,6 +133,10 @@ const AbsencePage = () => {
       let freedCount = 0;
       const details: string[] = [];
 
+      // Track how many substitutions each faculty has already taken today
+      // so we can spread load instead of giving every period to the same person.
+      const subCountToday: Record<string, number> = {};
+
       for (const entry of affected) {
         // Eligible substitutes: same department, NOT absent today,
         // available that day/slot, and not already busy in any other section
@@ -141,10 +145,25 @@ const AbsencePage = () => {
           (f.department || '') === absentDept
         );
 
-        const substitute = candidatePool.find((candidate) => {
+        // Filter to actually-free candidates first
+        const freeCandidates = candidatePool.filter((candidate) => {
           if (!isFacultyAvailableAtSlot(candidate as any, entry.day, entry.start_time, facAvailMap)) return false;
           return !isFacultyBusyAtSlot(allEntries, candidate.id, entry.day, entry.start_time, entry.id);
         });
+
+        // Prefer substitute with fewest subs already taken today (load balancing).
+        // Tiebreaker: also factor in their existing teaching load that day so
+        // we don't overload a teacher who's already busy.
+        freeCandidates.sort((a, b) => {
+          const aSubs = subCountToday[a.id] || 0;
+          const bSubs = subCountToday[b.id] || 0;
+          if (aSubs !== bSubs) return aSubs - bSubs;
+          const aLoad = allEntries.filter(e => e.faculty_id === a.id && e.day === entry.day).length;
+          const bLoad = allEntries.filter(e => e.faculty_id === b.id && e.day === entry.day).length;
+          return aLoad - bLoad;
+        });
+
+        const substitute = freeCandidates[0];
 
         if (substitute) {
           await supabase.from('timetable_entries')
