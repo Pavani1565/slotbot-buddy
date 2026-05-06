@@ -169,8 +169,9 @@ const AbsencePage = () => {
           await supabase.from('timetable_entries')
             .update({ faculty_id: substitute.id })
             .eq('id', entry.id);
-          // Track locally so next slot iteration sees them as busy
+          // Track locally so next slot iteration sees them as busy + load-balance
           allEntries.push({ ...entry, faculty_id: substitute.id });
+          subCountToday[substitute.id] = (subCountToday[substitute.id] || 0) + 1;
           substitutedCount++;
           details.push(`${entry.start_time}: ${substitute.name} substitutes`);
         } else {
