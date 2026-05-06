@@ -128,7 +128,7 @@ const StudentsPage = () => {
   };
 
   const downloadCsvTemplate = () => {
-    const csv = 'roll_no,name\n21CS001,Aarav Sharma\n21CS002,Priya Patel\n';
+    const csv = 'roll_no,name,email,phone\n21CS001,Aarav Sharma,aarav@example.com,9876543210\n21CS002,Priya Patel,priya@example.com,9876543211\n';
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
