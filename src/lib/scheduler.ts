@@ -241,6 +241,33 @@ export function generateTimetable(): { entries: TimetableEntry[]; conflicts: str
     }
   }
 
+  // PHASE 3: Fill any remaining empty slots so the timetable fully covers the working week.
+  // Iterates over every slot; if no entry exists, finds any subject+faculty+room that fits.
+  // Theory subjects still respect "max 1 per day" rule; labs may repeat.
+  const theorySubjects = subjects.filter(s => s.type === 'theory');
+  for (const slot of slots) {
+    const occ = getOccupied(slot.id);
+    // already has entries? skip — slots can only host one class per section in this simple model
+    if (occ.facultyIds.size > 0) continue;
+
+    // Try theory subjects first (more common)
+    let placed = false;
+    for (const subject of theorySubjects) {
+      if (placed) break;
+      if (subjectDayUsed[subject.id]?.has(slot.day)) continue;
+      const assignedFaculty = faculty.filter(f => f.subjects.includes(subject.id));
+      for (const fac of assignedFaculty) {
+        const facDays = fac.availableDays?.length > 0 ? fac.availableDays : workingDays;
+        if (!facDays.includes(slot.day)) continue;
+        const facSlots = fac.availableSlots?.[slot.day];
+        if (facSlots && facSlots.length > 0 && !facSlots.includes(slot.startTime)) continue;
+        if (occ.facultyIds.has(fac.id)) continue;
+        const suitable = rooms.filter(r => r.type === 'classroom');
+        if (trySchedule(subject, fac, slot, suitable)) { placed = true; break; }
+      }
+    }
+  }
+
   setTimetable(entries);
   return { entries, conflicts };
 }
