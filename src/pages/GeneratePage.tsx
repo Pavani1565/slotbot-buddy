@@ -446,12 +446,18 @@ const GeneratePage = () => {
           // Try theory first; relax the "1 per day" rule for fill phase
           for (const subject of theorySubjects) {
             if (filled) break;
-            const assignedFac = getAssignedFaculty([subject.id]);
+            // For fill phase, consider ANY faculty assigned to this section who teaches this subject
+            // (ignore available_days so newly-added working days like Saturday still get filled)
+            const sectionFacIds = facSectionMap[selectedSection] ?? new Set<string>();
+            const assignedFac = faculty.filter(f =>
+              sectionFacIds.has(f.id) && facSubMap[f.id]?.has(subject.id)
+            );
             for (const fac of assignedFac) {
-              if (!isFacultyAvailable(fac, day, slot.start)) continue;
+              // Only check timed availability if it was explicitly set for this day
+              const timed = facAvailMap[fac.id]?.[day];
+              if (timed && timed.size > 0 && !timed.has(slot.start)) continue;
               const occ = getOcc(`${day}-${slot.start}`);
               if (occ.facultyIds.has(fac.id)) continue;
-              // Bypass per-day duplicate guards by directly placing
               const suitableRooms = rooms.filter(r => r.type === 'classroom' && !occ.roomIds.has(r.id));
               const chosenRoom = (homeRoom && !occ.roomIds.has(homeRoom.id)) ? homeRoom : suitableRooms[0];
               if (!chosenRoom) continue;
