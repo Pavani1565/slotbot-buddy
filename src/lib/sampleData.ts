@@ -63,12 +63,12 @@ export async function loadSampleData(): Promise<SeedReport> {
 
   // ---------- SUBJECTS ----------
   const subjectSeeds = [
-    { code: 'CS101', name: 'Data Structures', type: 'theory', hours_per_week: 4, color_index: 0 },
-    { code: 'CS102', name: 'Operating Systems', type: 'theory', hours_per_week: 4, color_index: 1 },
-    { code: 'CS103', name: 'Database Systems', type: 'theory', hours_per_week: 4, color_index: 2 },
-    { code: 'CS104', name: 'Computer Networks', type: 'theory', hours_per_week: 3, color_index: 4 },
-    { code: 'CS105', name: 'Software Engineering', type: 'theory', hours_per_week: 3, color_index: 5 },
-    { code: 'MA101', name: 'Discrete Mathematics', type: 'theory', hours_per_week: 3, color_index: 6 },
+    { code: 'CS101', name: 'Data Structures', type: 'theory', hours_per_week: 5, color_index: 0 },
+    { code: 'CS102', name: 'Operating Systems', type: 'theory', hours_per_week: 5, color_index: 1 },
+    { code: 'CS103', name: 'Database Systems', type: 'theory', hours_per_week: 5, color_index: 2 },
+    { code: 'CS104', name: 'Computer Networks', type: 'theory', hours_per_week: 4, color_index: 4 },
+    { code: 'CS105', name: 'Software Engineering', type: 'theory', hours_per_week: 4, color_index: 5 },
+    { code: 'MA101', name: 'Discrete Mathematics', type: 'theory', hours_per_week: 4, color_index: 6 },
     { code: 'CS201L', name: 'DS Lab', type: 'lab', hours_per_week: 2, color_index: 0 },
     { code: 'CS202L', name: 'DBMS Lab', type: 'lab', hours_per_week: 2, color_index: 2 },
     { code: 'CS203L', name: 'Networks Lab', type: 'lab', hours_per_week: 2, color_index: 4 },
