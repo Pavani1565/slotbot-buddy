@@ -216,6 +216,80 @@ const FacultyPage = () => {
     </div>
   );
 
+  // Editor for "subject → which sections" pairs
+  const AssignmentsEditor = ({ value, onChange }: {
+    value: AssignmentRow[]; onChange: (next: AssignmentRow[]) => void;
+  }) => {
+    const addRow = () => onChange([...value, { subjectId: '', sectionIds: [] }]);
+    const updateRow = (idx: number, patch: Partial<AssignmentRow>) =>
+      onChange(value.map((r, i) => i === idx ? { ...r, ...patch } : r));
+    const removeRow = (idx: number) => onChange(value.filter((_, i) => i !== idx));
+    const toggleSection = (idx: number, secId: string) => {
+      const row = value[idx];
+      const next = row.sectionIds.includes(secId)
+        ? row.sectionIds.filter(s => s !== secId)
+        : [...row.sectionIds, secId];
+      updateRow(idx, { sectionIds: next });
+    };
+
+    return (
+      <div className="space-y-3">
+        {value.length === 0 && (
+          <p className="text-xs text-muted-foreground italic">No subject assignments yet. Click below to add one.</p>
+        )}
+        {value.map((row, idx) => (
+          <div key={idx} className="border border-border rounded-lg p-3 space-y-2 bg-muted/30">
+            <div className="flex items-center gap-2">
+              <select
+                value={row.subjectId}
+                onChange={e => updateRow(idx, { subjectId: e.target.value })}
+                className="flex-1 rounded-md border border-input bg-background px-2 py-1.5 text-sm"
+              >
+                <option value="">— Select subject —</option>
+                {subjects.map(s => (
+                  <option key={s.id} value={s.id}>{s.code} - {s.name}</option>
+                ))}
+              </select>
+              <button onClick={() => removeRow(idx)} className="text-destructive hover:text-destructive/80">
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+            {row.subjectId && (
+              <div className="space-y-1.5">
+                <p className="text-[11px] text-muted-foreground">Taught to sections:</p>
+                {branches.map(branch => {
+                  const branchSections = sections.filter(s => s.branch_id === branch.id);
+                  if (branchSections.length === 0) return null;
+                  return (
+                    <div key={branch.id}>
+                      <p className="text-[10px] font-semibold text-muted-foreground">{branch.code}</p>
+                      <div className="flex flex-wrap gap-1.5 mt-1">
+                        {branchSections.map(sec => {
+                          const active = row.sectionIds.includes(sec.id);
+                          return (
+                            <button key={sec.id} onClick={() => toggleSection(idx, sec.id)}
+                              className={`px-2 py-0.5 rounded text-xs border transition-colors ${
+                                active ? 'bg-primary text-primary-foreground border-primary' : 'bg-background text-muted-foreground border-border'
+                              }`}>
+                              {sec.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ))}
+        <Button type="button" variant="outline" size="sm" onClick={addRow} className="gap-1">
+          <Plus className="w-3.5 h-3.5" /> Add Subject → Section assignment
+        </Button>
+      </div>
+    );
+  };
+
   const TimeSlotGrid = ({ days, slots, onToggle }: {
     days: string[]; slots: Record<string, string[]>; onToggle: (day: string, time: string) => void;
   }) => (
@@ -266,32 +340,11 @@ const FacultyPage = () => {
             <Input placeholder="Department" value={dept} onChange={e => setDept(e.target.value)} />
           </div>
 
-          {subjects.length > 0 && (
+          {subjects.length > 0 && sections.length > 0 && (
             <div className="mb-3">
-              <p className="text-sm font-medium text-foreground mb-2">Assign Subjects:</p>
-              <ToggleChips items={subjects} selected={selectedSubjects}
-                onToggle={id => setSelectedSubjects(prev => prev.includes(id) ? prev.filter(s => s !== id) : [...prev, id])}
-                labelFn={(s: SubjectRow) => `${s.code} - ${s.name}`} />
-            </div>
-          )}
-
-          {sections.length > 0 && (
-            <div className="mb-3">
-              <p className="text-sm font-medium text-foreground mb-2">Assign Sections (Branch → Class):</p>
-              <div className="space-y-2">
-                {branches.map(branch => {
-                  const branchSections = sections.filter(s => s.branch_id === branch.id);
-                  if (branchSections.length === 0) return null;
-                  return (
-                    <div key={branch.id}>
-                      <p className="text-xs font-semibold text-muted-foreground mb-1">{branch.name} ({branch.code})</p>
-                      <ToggleChips items={branchSections} selected={selectedSections}
-                        onToggle={id => setSelectedSections(prev => prev.includes(id) ? prev.filter(s => s !== id) : [...prev, id])}
-                        labelFn={(s: SectionRow) => s.name} />
-                    </div>
-                  );
-                })}
-              </div>
+              <p className="text-sm font-medium text-foreground mb-2">Subject → Section assignments:</p>
+              <p className="text-xs text-muted-foreground mb-2">Pick each subject this teacher handles and the section(s) they teach it to.</p>
+              <AssignmentsEditor value={newAssignments} onChange={setNewAssignments} />
             </div>
           )}
 
@@ -341,18 +394,25 @@ const FacultyPage = () => {
 
               {editingId !== f.id && (
                 <div className="space-y-1">
-                  <p className="text-xs text-muted-foreground">
-                    <span className="font-medium">Subjects:</span>{' '}
-                    {(facultySubjects[f.id] || []).length > 0
-                      ? (facultySubjects[f.id] || []).map(sid => subjects.find(s => s.id === sid)?.code).filter(Boolean).join(', ')
-                      : 'None'}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    <span className="font-medium">Sections:</span>{' '}
-                    {(facultySections[f.id] || []).length > 0
-                      ? (facultySections[f.id] || []).map(sid => getSectionLabel(sid)).join(', ')
-                      : 'All'}
-                  </p>
+                  <div className="text-xs text-muted-foreground">
+                    <span className="font-medium">Teaches:</span>{' '}
+                    {(facultyAssignments[f.id] || []).length > 0 ? (
+                      <ul className="list-disc list-inside mt-0.5 space-y-0.5">
+                        {(facultyAssignments[f.id] || []).map((a, i) => {
+                          const subj = subjects.find(s => s.id === a.subjectId);
+                          return (
+                            <li key={i}>
+                              <span className="text-foreground">{subj?.code || '?'}</span>
+                              {' → '}
+                              {a.sectionIds.map(sid => getSectionLabel(sid)).join(', ') || 'no sections'}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : (
+                      <span>None</span>
+                    )}
+                  </div>
                   <p className="text-xs text-muted-foreground">
                     <span className="font-medium">Available:</span>{' '}
                     {f.available_days.map(d => d.slice(0, 3)).join(', ')}
@@ -364,27 +424,8 @@ const FacultyPage = () => {
               {editingId === f.id && (
                 <div className="mt-3 space-y-3 border-t border-border pt-3">
                   <div>
-                    <p className="text-sm font-medium text-foreground mb-2">Subjects:</p>
-                    <ToggleChips items={subjects} selected={editSubjects}
-                      onToggle={id => setEditSubjects(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])}
-                      labelFn={(s: SubjectRow) => `${s.code} - ${s.name}`} />
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium text-foreground mb-2">Sections (Branch → Class):</p>
-                    <div className="space-y-2">
-                      {branches.map(branch => {
-                        const branchSections = sections.filter(s => s.branch_id === branch.id);
-                        if (branchSections.length === 0) return null;
-                        return (
-                          <div key={branch.id}>
-                            <p className="text-xs font-semibold text-muted-foreground mb-1">{branch.name} ({branch.code})</p>
-                            <ToggleChips items={branchSections} selected={editSections}
-                              onToggle={id => setEditSections(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])}
-                              labelFn={(s: SectionRow) => s.name} />
-                          </div>
-                        );
-                      })}
-                    </div>
+                    <p className="text-sm font-medium text-foreground mb-2">Subject → Section assignments:</p>
+                    <AssignmentsEditor value={editAssignments} onChange={setEditAssignments} />
                   </div>
                   <div>
                     <p className="text-sm font-medium text-foreground mb-2">Available Days:</p>
