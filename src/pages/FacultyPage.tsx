@@ -11,6 +11,7 @@ interface FacultyRow { id: string; name: string; department: string; available_d
 interface SubjectRow { id: string; name: string; code: string; }
 interface BranchRow { id: string; name: string; code: string; }
 interface SectionRow { id: string; name: string; branch_id: string; }
+interface AssignmentRow { subjectId: string; sectionIds: string[]; }
 
 const FacultyPage = () => {
   const config = getSchoolConfig();
@@ -21,56 +22,50 @@ const FacultyPage = () => {
   const [subjects, setSubjects] = useState<SubjectRow[]>([]);
   const [branches, setBranches] = useState<BranchRow[]>([]);
   const [sections, setSections] = useState<SectionRow[]>([]);
-  const [facultySubjects, setFacultySubjects] = useState<Record<string, string[]>>({});
-  const [facultySections, setFacultySections] = useState<Record<string, string[]>>({});
+  // Per-faculty list of "subject taught to which sections"
+  const [facultyAssignments, setFacultyAssignments] = useState<Record<string, AssignmentRow[]>>({});
   const [facultyAvailability, setFacultyAvailability] = useState<Record<string, Record<string, string[]>>>({});
 
   // Add form
   const [name, setName] = useState('');
   const [dept, setDept] = useState('');
-  const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
   const [selectedDays, setSelectedDays] = useState<string[]>([...DAYS]);
-  const [selectedSections, setSelectedSections] = useState<string[]>([]);
+  const [newAssignments, setNewAssignments] = useState<AssignmentRow[]>([]);
   const [selectedSlots, setSelectedSlots] = useState<Record<string, string[]>>({});
 
   // Edit state
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editSubjects, setEditSubjects] = useState<string[]>([]);
   const [editDays, setEditDays] = useState<string[]>([]);
-  const [editSections, setEditSections] = useState<string[]>([]);
+  const [editAssignments, setEditAssignments] = useState<AssignmentRow[]>([]);
   const [editSlots, setEditSlots] = useState<Record<string, string[]>>({});
 
   const fetchData = async () => {
-    const [facRes, subRes, fsRes, brRes, secRes, fSecRes, faRes] = await Promise.all([
+    const [facRes, subRes, brRes, secRes, faRes, assignRes] = await Promise.all([
       supabase.from('faculty').select('*').order('name'),
       supabase.from('subjects').select('id, name, code').order('name'),
-      supabase.from('faculty_subjects').select('*'),
       supabase.from('branches').select('*').order('name'),
       supabase.from('sections').select('*').order('name'),
-      supabase.from('faculty_sections').select('*'),
       supabase.from('faculty_availability').select('*'),
+      supabase.from('faculty_assignments' as any).select('*'),
     ]);
     if (facRes.data) setFaculty(facRes.data);
     if (subRes.data) setSubjects(subRes.data);
     if (brRes.data) setBranches(brRes.data);
     if (secRes.data) setSections(secRes.data);
 
-    if (fsRes.data) {
-      const map: Record<string, string[]> = {};
-      fsRes.data.forEach((fs: any) => {
-        if (!map[fs.faculty_id]) map[fs.faculty_id] = [];
-        map[fs.faculty_id].push(fs.subject_id);
+    if (assignRes.data) {
+      // Group rows into per-faculty list of {subjectId, sectionIds[]}
+      const map: Record<string, AssignmentRow[]> = {};
+      (assignRes.data as any[]).forEach((row: any) => {
+        if (!map[row.faculty_id]) map[row.faculty_id] = [];
+        let entry = map[row.faculty_id].find(a => a.subjectId === row.subject_id);
+        if (!entry) {
+          entry = { subjectId: row.subject_id, sectionIds: [] };
+          map[row.faculty_id].push(entry);
+        }
+        if (!entry.sectionIds.includes(row.section_id)) entry.sectionIds.push(row.section_id);
       });
-      setFacultySubjects(map);
-    }
-
-    if (fSecRes.data) {
-      const map: Record<string, string[]> = {};
-      (fSecRes.data as any[]).forEach((fs: any) => {
-        if (!map[fs.faculty_id]) map[fs.faculty_id] = [];
-        map[fs.faculty_id].push(fs.section_id);
-      });
-      setFacultySections(map);
+      setFacultyAssignments(map);
     }
 
     if (faRes.data) {
@@ -86,6 +81,42 @@ const FacultyPage = () => {
 
   useEffect(() => { fetchData(); }, []);
 
+  // Write assignments + keep legacy faculty_subjects / faculty_sections in sync
+  const syncAssignments = async (facultyId: string, assignments: AssignmentRow[]) => {
+    // Clear existing rows
+    await Promise.all([
+      supabase.from('faculty_assignments' as any).delete().eq('faculty_id', facultyId),
+      supabase.from('faculty_subjects').delete().eq('faculty_id', facultyId),
+      supabase.from('faculty_sections').delete().eq('faculty_id', facultyId),
+    ]);
+
+    const assignRows: any[] = [];
+    const subjectIds = new Set<string>();
+    const sectionIds = new Set<string>();
+    assignments.forEach(a => {
+      if (!a.subjectId) return;
+      subjectIds.add(a.subjectId);
+      a.sectionIds.forEach(secId => {
+        sectionIds.add(secId);
+        assignRows.push({ faculty_id: facultyId, subject_id: a.subjectId, section_id: secId });
+      });
+    });
+
+    if (assignRows.length > 0) {
+      await supabase.from('faculty_assignments' as any).insert(assignRows);
+    }
+    if (subjectIds.size > 0) {
+      await supabase.from('faculty_subjects').insert(
+        Array.from(subjectIds).map(sid => ({ faculty_id: facultyId, subject_id: sid }))
+      );
+    }
+    if (sectionIds.size > 0) {
+      await supabase.from('faculty_sections').insert(
+        Array.from(sectionIds).map(sid => ({ faculty_id: facultyId, section_id: sid })) as any
+      );
+    }
+  };
+
   const handleAdd = async () => {
     if (!name.trim()) return;
     const { data, error } = await supabase.from('faculty').insert({
@@ -93,19 +124,8 @@ const FacultyPage = () => {
     }).select().single();
     if (error || !data) { toast({ title: 'Error', description: error?.message, variant: 'destructive' }); return; }
 
-    // Subject assignments
-    if (selectedSubjects.length > 0) {
-      await supabase.from('faculty_subjects').insert(
-        selectedSubjects.map(sid => ({ faculty_id: data.id, subject_id: sid }))
-      );
-    }
-
-    // Section assignments
-    if (selectedSections.length > 0) {
-      await supabase.from('faculty_sections').insert(
-        selectedSections.map(sid => ({ faculty_id: data.id, section_id: sid })) as any
-      );
-    }
+    // Subject→Section assignments (+ syncs legacy tables)
+    await syncAssignments(data.id, newAssignments);
 
     // Time-slot availability
     const availRows: any[] = [];
@@ -116,13 +136,14 @@ const FacultyPage = () => {
       await supabase.from('faculty_availability').insert(availRows);
     }
 
-    setName(''); setDept(''); setSelectedSubjects([]); setSelectedDays([...DAYS]);
-    setSelectedSections([]); setSelectedSlots({});
+    setName(''); setDept(''); setSelectedDays([...DAYS]);
+    setNewAssignments([]); setSelectedSlots({});
     fetchData();
   };
 
   const handleDelete = async (id: string) => {
     await Promise.all([
+      supabase.from('faculty_assignments' as any).delete().eq('faculty_id', id),
       supabase.from('faculty_subjects').delete().eq('faculty_id', id),
       supabase.from('faculty_sections').delete().eq('faculty_id', id),
       supabase.from('faculty_availability').delete().eq('faculty_id', id),
@@ -135,30 +156,15 @@ const FacultyPage = () => {
 
   const startEdit = (f: FacultyRow) => {
     setEditingId(f.id);
-    setEditSubjects([...(facultySubjects[f.id] || [])]);
     setEditDays([...f.available_days]);
-    setEditSections([...(facultySections[f.id] || [])]);
+    setEditAssignments((facultyAssignments[f.id] || []).map(a => ({ subjectId: a.subjectId, sectionIds: [...a.sectionIds] })));
     setEditSlots({ ...(facultyAvailability[f.id] || {}) });
   };
 
   const saveEdit = async (f: FacultyRow) => {
     await supabase.from('faculty').update({ available_days: editDays }).eq('id', f.id);
 
-    // Sync subjects
-    await supabase.from('faculty_subjects').delete().eq('faculty_id', f.id);
-    if (editSubjects.length > 0) {
-      await supabase.from('faculty_subjects').insert(
-        editSubjects.map(sid => ({ faculty_id: f.id, subject_id: sid }))
-      );
-    }
-
-    // Sync sections
-    await supabase.from('faculty_sections').delete().eq('faculty_id', f.id);
-    if (editSections.length > 0) {
-      await supabase.from('faculty_sections').insert(
-        editSections.map(sid => ({ faculty_id: f.id, section_id: sid })) as any
-      );
-    }
+    await syncAssignments(f.id, editAssignments);
 
     // Sync availability
     await supabase.from('faculty_availability').delete().eq('faculty_id', f.id);
@@ -210,6 +216,80 @@ const FacultyPage = () => {
     </div>
   );
 
+  // Editor for "subject → which sections" pairs
+  const AssignmentsEditor = ({ value, onChange }: {
+    value: AssignmentRow[]; onChange: (next: AssignmentRow[]) => void;
+  }) => {
+    const addRow = () => onChange([...value, { subjectId: '', sectionIds: [] }]);
+    const updateRow = (idx: number, patch: Partial<AssignmentRow>) =>
+      onChange(value.map((r, i) => i === idx ? { ...r, ...patch } : r));
+    const removeRow = (idx: number) => onChange(value.filter((_, i) => i !== idx));
+    const toggleSection = (idx: number, secId: string) => {
+      const row = value[idx];
+      const next = row.sectionIds.includes(secId)
+        ? row.sectionIds.filter(s => s !== secId)
+        : [...row.sectionIds, secId];
+      updateRow(idx, { sectionIds: next });
+    };
+
+    return (
+      <div className="space-y-3">
+        {value.length === 0 && (
+          <p className="text-xs text-muted-foreground italic">No subject assignments yet. Click below to add one.</p>
+        )}
+        {value.map((row, idx) => (
+          <div key={idx} className="border border-border rounded-lg p-3 space-y-2 bg-muted/30">
+            <div className="flex items-center gap-2">
+              <select
+                value={row.subjectId}
+                onChange={e => updateRow(idx, { subjectId: e.target.value })}
+                className="flex-1 rounded-md border border-input bg-background px-2 py-1.5 text-sm"
+              >
+                <option value="">— Select subject —</option>
+                {subjects.map(s => (
+                  <option key={s.id} value={s.id}>{s.code} - {s.name}</option>
+                ))}
+              </select>
+              <button onClick={() => removeRow(idx)} className="text-destructive hover:text-destructive/80">
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+            {row.subjectId && (
+              <div className="space-y-1.5">
+                <p className="text-[11px] text-muted-foreground">Taught to sections:</p>
+                {branches.map(branch => {
+                  const branchSections = sections.filter(s => s.branch_id === branch.id);
+                  if (branchSections.length === 0) return null;
+                  return (
+                    <div key={branch.id}>
+                      <p className="text-[10px] font-semibold text-muted-foreground">{branch.code}</p>
+                      <div className="flex flex-wrap gap-1.5 mt-1">
+                        {branchSections.map(sec => {
+                          const active = row.sectionIds.includes(sec.id);
+                          return (
+                            <button key={sec.id} onClick={() => toggleSection(idx, sec.id)}
+                              className={`px-2 py-0.5 rounded text-xs border transition-colors ${
+                                active ? 'bg-primary text-primary-foreground border-primary' : 'bg-background text-muted-foreground border-border'
+                              }`}>
+                              {sec.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ))}
+        <Button type="button" variant="outline" size="sm" onClick={addRow} className="gap-1">
+          <Plus className="w-3.5 h-3.5" /> Add Subject → Section assignment
+        </Button>
+      </div>
+    );
+  };
+
   const TimeSlotGrid = ({ days, slots, onToggle }: {
     days: string[]; slots: Record<string, string[]>; onToggle: (day: string, time: string) => void;
   }) => (
@@ -260,32 +340,11 @@ const FacultyPage = () => {
             <Input placeholder="Department" value={dept} onChange={e => setDept(e.target.value)} />
           </div>
 
-          {subjects.length > 0 && (
+          {subjects.length > 0 && sections.length > 0 && (
             <div className="mb-3">
-              <p className="text-sm font-medium text-foreground mb-2">Assign Subjects:</p>
-              <ToggleChips items={subjects} selected={selectedSubjects}
-                onToggle={id => setSelectedSubjects(prev => prev.includes(id) ? prev.filter(s => s !== id) : [...prev, id])}
-                labelFn={(s: SubjectRow) => `${s.code} - ${s.name}`} />
-            </div>
-          )}
-
-          {sections.length > 0 && (
-            <div className="mb-3">
-              <p className="text-sm font-medium text-foreground mb-2">Assign Sections (Branch → Class):</p>
-              <div className="space-y-2">
-                {branches.map(branch => {
-                  const branchSections = sections.filter(s => s.branch_id === branch.id);
-                  if (branchSections.length === 0) return null;
-                  return (
-                    <div key={branch.id}>
-                      <p className="text-xs font-semibold text-muted-foreground mb-1">{branch.name} ({branch.code})</p>
-                      <ToggleChips items={branchSections} selected={selectedSections}
-                        onToggle={id => setSelectedSections(prev => prev.includes(id) ? prev.filter(s => s !== id) : [...prev, id])}
-                        labelFn={(s: SectionRow) => s.name} />
-                    </div>
-                  );
-                })}
-              </div>
+              <p className="text-sm font-medium text-foreground mb-2">Subject → Section assignments:</p>
+              <p className="text-xs text-muted-foreground mb-2">Pick each subject this teacher handles and the section(s) they teach it to.</p>
+              <AssignmentsEditor value={newAssignments} onChange={setNewAssignments} />
             </div>
           )}
 
@@ -335,18 +394,25 @@ const FacultyPage = () => {
 
               {editingId !== f.id && (
                 <div className="space-y-1">
-                  <p className="text-xs text-muted-foreground">
-                    <span className="font-medium">Subjects:</span>{' '}
-                    {(facultySubjects[f.id] || []).length > 0
-                      ? (facultySubjects[f.id] || []).map(sid => subjects.find(s => s.id === sid)?.code).filter(Boolean).join(', ')
-                      : 'None'}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    <span className="font-medium">Sections:</span>{' '}
-                    {(facultySections[f.id] || []).length > 0
-                      ? (facultySections[f.id] || []).map(sid => getSectionLabel(sid)).join(', ')
-                      : 'All'}
-                  </p>
+                  <div className="text-xs text-muted-foreground">
+                    <span className="font-medium">Teaches:</span>{' '}
+                    {(facultyAssignments[f.id] || []).length > 0 ? (
+                      <ul className="list-disc list-inside mt-0.5 space-y-0.5">
+                        {(facultyAssignments[f.id] || []).map((a, i) => {
+                          const subj = subjects.find(s => s.id === a.subjectId);
+                          return (
+                            <li key={i}>
+                              <span className="text-foreground">{subj?.code || '?'}</span>
+                              {' → '}
+                              {a.sectionIds.map(sid => getSectionLabel(sid)).join(', ') || 'no sections'}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : (
+                      <span>None</span>
+                    )}
+                  </div>
                   <p className="text-xs text-muted-foreground">
                     <span className="font-medium">Available:</span>{' '}
                     {f.available_days.map(d => d.slice(0, 3)).join(', ')}
@@ -358,27 +424,8 @@ const FacultyPage = () => {
               {editingId === f.id && (
                 <div className="mt-3 space-y-3 border-t border-border pt-3">
                   <div>
-                    <p className="text-sm font-medium text-foreground mb-2">Subjects:</p>
-                    <ToggleChips items={subjects} selected={editSubjects}
-                      onToggle={id => setEditSubjects(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])}
-                      labelFn={(s: SubjectRow) => `${s.code} - ${s.name}`} />
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium text-foreground mb-2">Sections (Branch → Class):</p>
-                    <div className="space-y-2">
-                      {branches.map(branch => {
-                        const branchSections = sections.filter(s => s.branch_id === branch.id);
-                        if (branchSections.length === 0) return null;
-                        return (
-                          <div key={branch.id}>
-                            <p className="text-xs font-semibold text-muted-foreground mb-1">{branch.name} ({branch.code})</p>
-                            <ToggleChips items={branchSections} selected={editSections}
-                              onToggle={id => setEditSections(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])}
-                              labelFn={(s: SectionRow) => s.name} />
-                          </div>
-                        );
-                      })}
-                    </div>
+                    <p className="text-sm font-medium text-foreground mb-2">Subject → Section assignments:</p>
+                    <AssignmentsEditor value={editAssignments} onChange={setEditAssignments} />
                   </div>
                   <div>
                     <p className="text-sm font-medium text-foreground mb-2">Available Days:</p>
