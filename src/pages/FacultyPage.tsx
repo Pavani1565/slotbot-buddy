@@ -11,6 +11,7 @@ interface FacultyRow { id: string; name: string; department: string; available_d
 interface SubjectRow { id: string; name: string; code: string; }
 interface BranchRow { id: string; name: string; code: string; }
 interface SectionRow { id: string; name: string; branch_id: string; }
+interface AssignmentRow { subjectId: string; sectionIds: string[]; }
 
 const FacultyPage = () => {
   const config = getSchoolConfig();
@@ -21,56 +22,50 @@ const FacultyPage = () => {
   const [subjects, setSubjects] = useState<SubjectRow[]>([]);
   const [branches, setBranches] = useState<BranchRow[]>([]);
   const [sections, setSections] = useState<SectionRow[]>([]);
-  const [facultySubjects, setFacultySubjects] = useState<Record<string, string[]>>({});
-  const [facultySections, setFacultySections] = useState<Record<string, string[]>>({});
+  // Per-faculty list of "subject taught to which sections"
+  const [facultyAssignments, setFacultyAssignments] = useState<Record<string, AssignmentRow[]>>({});
   const [facultyAvailability, setFacultyAvailability] = useState<Record<string, Record<string, string[]>>>({});
 
   // Add form
   const [name, setName] = useState('');
   const [dept, setDept] = useState('');
-  const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
   const [selectedDays, setSelectedDays] = useState<string[]>([...DAYS]);
-  const [selectedSections, setSelectedSections] = useState<string[]>([]);
+  const [newAssignments, setNewAssignments] = useState<AssignmentRow[]>([]);
   const [selectedSlots, setSelectedSlots] = useState<Record<string, string[]>>({});
 
   // Edit state
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editSubjects, setEditSubjects] = useState<string[]>([]);
   const [editDays, setEditDays] = useState<string[]>([]);
-  const [editSections, setEditSections] = useState<string[]>([]);
+  const [editAssignments, setEditAssignments] = useState<AssignmentRow[]>([]);
   const [editSlots, setEditSlots] = useState<Record<string, string[]>>({});
 
   const fetchData = async () => {
-    const [facRes, subRes, fsRes, brRes, secRes, fSecRes, faRes] = await Promise.all([
+    const [facRes, subRes, brRes, secRes, faRes, assignRes] = await Promise.all([
       supabase.from('faculty').select('*').order('name'),
       supabase.from('subjects').select('id, name, code').order('name'),
-      supabase.from('faculty_subjects').select('*'),
       supabase.from('branches').select('*').order('name'),
       supabase.from('sections').select('*').order('name'),
-      supabase.from('faculty_sections').select('*'),
       supabase.from('faculty_availability').select('*'),
+      supabase.from('faculty_assignments' as any).select('*'),
     ]);
     if (facRes.data) setFaculty(facRes.data);
     if (subRes.data) setSubjects(subRes.data);
     if (brRes.data) setBranches(brRes.data);
     if (secRes.data) setSections(secRes.data);
 
-    if (fsRes.data) {
-      const map: Record<string, string[]> = {};
-      fsRes.data.forEach((fs: any) => {
-        if (!map[fs.faculty_id]) map[fs.faculty_id] = [];
-        map[fs.faculty_id].push(fs.subject_id);
+    if (assignRes.data) {
+      // Group rows into per-faculty list of {subjectId, sectionIds[]}
+      const map: Record<string, AssignmentRow[]> = {};
+      (assignRes.data as any[]).forEach((row: any) => {
+        if (!map[row.faculty_id]) map[row.faculty_id] = [];
+        let entry = map[row.faculty_id].find(a => a.subjectId === row.subject_id);
+        if (!entry) {
+          entry = { subjectId: row.subject_id, sectionIds: [] };
+          map[row.faculty_id].push(entry);
+        }
+        if (!entry.sectionIds.includes(row.section_id)) entry.sectionIds.push(row.section_id);
       });
-      setFacultySubjects(map);
-    }
-
-    if (fSecRes.data) {
-      const map: Record<string, string[]> = {};
-      (fSecRes.data as any[]).forEach((fs: any) => {
-        if (!map[fs.faculty_id]) map[fs.faculty_id] = [];
-        map[fs.faculty_id].push(fs.section_id);
-      });
-      setFacultySections(map);
+      setFacultyAssignments(map);
     }
 
     if (faRes.data) {
@@ -86,6 +81,42 @@ const FacultyPage = () => {
 
   useEffect(() => { fetchData(); }, []);
 
+  // Write assignments + keep legacy faculty_subjects / faculty_sections in sync
+  const syncAssignments = async (facultyId: string, assignments: AssignmentRow[]) => {
+    // Clear existing rows
+    await Promise.all([
+      supabase.from('faculty_assignments' as any).delete().eq('faculty_id', facultyId),
+      supabase.from('faculty_subjects').delete().eq('faculty_id', facultyId),
+      supabase.from('faculty_sections').delete().eq('faculty_id', facultyId),
+    ]);
+
+    const assignRows: any[] = [];
+    const subjectIds = new Set<string>();
+    const sectionIds = new Set<string>();
+    assignments.forEach(a => {
+      if (!a.subjectId) return;
+      subjectIds.add(a.subjectId);
+      a.sectionIds.forEach(secId => {
+        sectionIds.add(secId);
+        assignRows.push({ faculty_id: facultyId, subject_id: a.subjectId, section_id: secId });
+      });
+    });
+
+    if (assignRows.length > 0) {
+      await supabase.from('faculty_assignments' as any).insert(assignRows);
+    }
+    if (subjectIds.size > 0) {
+      await supabase.from('faculty_subjects').insert(
+        Array.from(subjectIds).map(sid => ({ faculty_id: facultyId, subject_id: sid }))
+      );
+    }
+    if (sectionIds.size > 0) {
+      await supabase.from('faculty_sections').insert(
+        Array.from(sectionIds).map(sid => ({ faculty_id: facultyId, section_id: sid })) as any
+      );
+    }
+  };
+
   const handleAdd = async () => {
     if (!name.trim()) return;
     const { data, error } = await supabase.from('faculty').insert({
@@ -93,19 +124,8 @@ const FacultyPage = () => {
     }).select().single();
     if (error || !data) { toast({ title: 'Error', description: error?.message, variant: 'destructive' }); return; }
 
-    // Subject assignments
-    if (selectedSubjects.length > 0) {
-      await supabase.from('faculty_subjects').insert(
-        selectedSubjects.map(sid => ({ faculty_id: data.id, subject_id: sid }))
-      );
-    }
-
-    // Section assignments
-    if (selectedSections.length > 0) {
-      await supabase.from('faculty_sections').insert(
-        selectedSections.map(sid => ({ faculty_id: data.id, section_id: sid })) as any
-      );
-    }
+    // Subject→Section assignments (+ syncs legacy tables)
+    await syncAssignments(data.id, newAssignments);
 
     // Time-slot availability
     const availRows: any[] = [];
@@ -116,13 +136,14 @@ const FacultyPage = () => {
       await supabase.from('faculty_availability').insert(availRows);
     }
 
-    setName(''); setDept(''); setSelectedSubjects([]); setSelectedDays([...DAYS]);
-    setSelectedSections([]); setSelectedSlots({});
+    setName(''); setDept(''); setSelectedDays([...DAYS]);
+    setNewAssignments([]); setSelectedSlots({});
     fetchData();
   };
 
   const handleDelete = async (id: string) => {
     await Promise.all([
+      supabase.from('faculty_assignments' as any).delete().eq('faculty_id', id),
       supabase.from('faculty_subjects').delete().eq('faculty_id', id),
       supabase.from('faculty_sections').delete().eq('faculty_id', id),
       supabase.from('faculty_availability').delete().eq('faculty_id', id),
@@ -135,30 +156,15 @@ const FacultyPage = () => {
 
   const startEdit = (f: FacultyRow) => {
     setEditingId(f.id);
-    setEditSubjects([...(facultySubjects[f.id] || [])]);
     setEditDays([...f.available_days]);
-    setEditSections([...(facultySections[f.id] || [])]);
+    setEditAssignments((facultyAssignments[f.id] || []).map(a => ({ subjectId: a.subjectId, sectionIds: [...a.sectionIds] })));
     setEditSlots({ ...(facultyAvailability[f.id] || {}) });
   };
 
   const saveEdit = async (f: FacultyRow) => {
     await supabase.from('faculty').update({ available_days: editDays }).eq('id', f.id);
 
-    // Sync subjects
-    await supabase.from('faculty_subjects').delete().eq('faculty_id', f.id);
-    if (editSubjects.length > 0) {
-      await supabase.from('faculty_subjects').insert(
-        editSubjects.map(sid => ({ faculty_id: f.id, subject_id: sid }))
-      );
-    }
-
-    // Sync sections
-    await supabase.from('faculty_sections').delete().eq('faculty_id', f.id);
-    if (editSections.length > 0) {
-      await supabase.from('faculty_sections').insert(
-        editSections.map(sid => ({ faculty_id: f.id, section_id: sid })) as any
-      );
-    }
+    await syncAssignments(f.id, editAssignments);
 
     // Sync availability
     await supabase.from('faculty_availability').delete().eq('faculty_id', f.id);
