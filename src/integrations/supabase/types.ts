@@ -190,6 +190,30 @@ export type Database = {
           },
         ]
       }
+      faculty_assignments: {
+        Row: {
+          created_at: string
+          faculty_id: string
+          id: string
+          section_id: string
+          subject_id: string
+        }
+        Insert: {
+          created_at?: string
+          faculty_id: string
+          id?: string
+          section_id: string
+          subject_id: string
+        }
+        Update: {
+          created_at?: string
+          faculty_id?: string
+          id?: string
+          section_id?: string
+          subject_id?: string
+        }
+        Relationships: []
+      }
       faculty_availability: {
         Row: {
           day: string
@@ -284,6 +308,82 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      lab_group_faculty: {
+        Row: {
+          faculty_id: string
+          id: string
+          lab_group_id: string
+        }
+        Insert: {
+          faculty_id: string
+          id?: string
+          lab_group_id: string
+        }
+        Update: {
+          faculty_id?: string
+          id?: string
+          lab_group_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lab_group_faculty_lab_group_id_fkey"
+            columns: ["lab_group_id"]
+            isOneToOne: false
+            referencedRelation: "lab_groups"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lab_group_subjects: {
+        Row: {
+          id: string
+          lab_group_id: string
+          subject_id: string
+        }
+        Insert: {
+          id?: string
+          lab_group_id: string
+          subject_id: string
+        }
+        Update: {
+          id?: string
+          lab_group_id?: string
+          subject_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lab_group_subjects_lab_group_id_fkey"
+            columns: ["lab_group_id"]
+            isOneToOne: false
+            referencedRelation: "lab_groups"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lab_groups: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          room_id: string | null
+          section_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          room_id?: string | null
+          section_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          room_id?: string | null
+          section_id?: string
+        }
+        Relationships: []
       }
       marks: {
         Row: {
