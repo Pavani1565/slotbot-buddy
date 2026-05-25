@@ -234,6 +234,96 @@ const SubjectsPage = () => {
           <Button onClick={handleAdd} className="gap-2"><Plus className="w-4 h-4" /> Add Subject</Button>
         </div>
 
+        {/* Lab Groups: combine 2+ subjects into one shared lab session.
+            Placed right after the Add Subject box per UX request. */}
+        <div className="bg-card rounded-xl p-6 card-shadow mb-6">
+          <div className="flex items-center gap-2 mb-2">
+            <Layers className="w-5 h-5 text-primary" />
+            <h3 className="font-display font-semibold text-foreground">Combined Lab Groups</h3>
+          </div>
+          <p className="text-xs text-muted-foreground mb-4">
+            Group 2+ lab subjects that run together in one room with one or more faculty (e.g. one physics lab covering two combined subjects). All selected faculty must be available at the same time.
+          </p>
+
+          {labSubjects.length < 2 ? (
+            <p className="text-sm text-muted-foreground italic">Add at least 2 lab subjects above to create a combined lab group.</p>
+          ) : (
+            <div className="space-y-3 mb-4">
+              <Input placeholder="Group name (e.g. Physics + Chemistry Lab)" value={lgName} onChange={e => setLgName(e.target.value)} />
+
+              <div>
+                <p className="text-sm font-medium text-foreground mb-1">Section:</p>
+                <select value={lgSection} onChange={e => setLgSection(e.target.value)}
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+                  <option value="">— Select section —</option>
+                  {sections.map(s => (
+                    <option key={s.id} value={s.id}>{getSectionLabel(s.id)}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <p className="text-sm font-medium text-foreground mb-1">Combined Subjects (pick 2 or more):</p>
+                <div className="flex flex-wrap gap-2">
+                  {labSubjects.map(s => {
+                    const active = lgSubjects.includes(s.id);
+                    return (
+                      <button key={s.id} type="button"
+                        onClick={() => setLgSubjects(prev => active ? prev.filter(x => x !== s.id) : [...prev, s.id])}
+                        className={`px-3 py-1.5 rounded-lg text-sm border transition-colors ${
+                          active ? 'bg-primary text-primary-foreground border-primary' : 'bg-muted text-muted-foreground border-border'
+                        }`}>
+                        {s.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <p className="text-sm font-medium text-foreground mb-1">Faculty (all must be free at the same slot):</p>
+                <div className="flex flex-wrap gap-2">
+                  {faculty.map(f => {
+                    const active = lgFaculty.includes(f.id);
+                    return (
+                      <button key={f.id} type="button"
+                        onClick={() => setLgFaculty(prev => active ? prev.filter(x => x !== f.id) : [...prev, f.id])}
+                        className={`px-3 py-1.5 rounded-lg text-sm border transition-colors ${
+                          active ? 'bg-accent text-accent-foreground border-accent' : 'bg-muted text-muted-foreground border-border'
+                        }`}>
+                        {f.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <Button onClick={addLabGroup} className="gap-2"><Plus className="w-4 h-4" /> Create Lab Group</Button>
+            </div>
+          )}
+
+          <div className="space-y-2">
+            {labGroups.map(g => (
+              <div key={g.id} className="border border-border rounded-lg p-3 flex items-start justify-between">
+                <div className="text-sm">
+                  <p className="font-semibold text-card-foreground">{g.name}</p>
+                  <p className="text-xs text-muted-foreground">Section: {getSectionLabel(g.section_id)}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Subjects: {g.subjectIds.map(sid => subjects.find(s => s.id === sid)?.name).filter(Boolean).join(' + ') || '—'}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Faculty: {g.facultyIds.map(fid => faculty.find(f => f.id === fid)?.name).filter(Boolean).join(', ') || '—'}
+                  </p>
+                </div>
+                <button onClick={() => deleteLabGroup(g.id)} className="text-destructive hover:text-destructive/80">
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+            {labGroups.length === 0 && <p className="text-xs text-muted-foreground italic">No lab groups yet.</p>}
+          </div>
+        </div>
+
         <div className="space-y-3">
           {subjects.map(s => (
             <div key={s.id} className="bg-card rounded-xl p-4 card-shadow">
@@ -298,94 +388,6 @@ const SubjectsPage = () => {
           {subjects.length === 0 && <p className="text-muted-foreground text-center py-8">No subjects added yet.</p>}
         </div>
 
-        {/* Lab Groups: combine 2+ subjects into one shared lab session */}
-        <div className="bg-card rounded-xl p-6 card-shadow mt-8">
-          <div className="flex items-center gap-2 mb-2">
-            <Layers className="w-5 h-5 text-primary" />
-            <h3 className="font-display font-semibold text-foreground">Combined Lab Groups</h3>
-          </div>
-          <p className="text-xs text-muted-foreground mb-4">
-            Group 2+ lab subjects that run together in one room with one or more faculty (e.g. one physics lab covering two combined subjects).
-          </p>
-
-          {labSubjects.length < 2 ? (
-            <p className="text-sm text-muted-foreground italic">Add at least 2 lab subjects above to create a combined lab group.</p>
-          ) : (
-            <div className="space-y-3 mb-4">
-              <Input placeholder="Group name (e.g. Physics + Chemistry Lab)" value={lgName} onChange={e => setLgName(e.target.value)} />
-
-              <div>
-                <p className="text-sm font-medium text-foreground mb-1">Section:</p>
-                <select value={lgSection} onChange={e => setLgSection(e.target.value)}
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
-                  <option value="">— Select section —</option>
-                  {sections.map(s => (
-                    <option key={s.id} value={s.id}>{getSectionLabel(s.id)}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <p className="text-sm font-medium text-foreground mb-1">Combined Subjects (pick 2 or more):</p>
-                <div className="flex flex-wrap gap-2">
-                  {labSubjects.map(s => {
-                    const active = lgSubjects.includes(s.id);
-                    return (
-                      <button key={s.id} type="button"
-                        onClick={() => setLgSubjects(prev => active ? prev.filter(x => x !== s.id) : [...prev, s.id])}
-                        className={`px-3 py-1.5 rounded-lg text-sm border transition-colors ${
-                          active ? 'bg-primary text-primary-foreground border-primary' : 'bg-muted text-muted-foreground border-border'
-                        }`}>
-                        {s.code}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <p className="text-sm font-medium text-foreground mb-1">Faculty (one or more co-teach):</p>
-                <div className="flex flex-wrap gap-2">
-                  {faculty.map(f => {
-                    const active = lgFaculty.includes(f.id);
-                    return (
-                      <button key={f.id} type="button"
-                        onClick={() => setLgFaculty(prev => active ? prev.filter(x => x !== f.id) : [...prev, f.id])}
-                        className={`px-3 py-1.5 rounded-lg text-sm border transition-colors ${
-                          active ? 'bg-accent text-accent-foreground border-accent' : 'bg-muted text-muted-foreground border-border'
-                        }`}>
-                        {f.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <Button onClick={addLabGroup} className="gap-2"><Plus className="w-4 h-4" /> Create Lab Group</Button>
-            </div>
-          )}
-
-          <div className="space-y-2">
-            {labGroups.map(g => (
-              <div key={g.id} className="border border-border rounded-lg p-3 flex items-start justify-between">
-                <div className="text-sm">
-                  <p className="font-semibold text-card-foreground">{g.name}</p>
-                  <p className="text-xs text-muted-foreground">Section: {getSectionLabel(g.section_id)}</p>
-                  <p className="text-xs text-muted-foreground">
-                    Subjects: {g.subjectIds.map(sid => subjects.find(s => s.id === sid)?.code).filter(Boolean).join(' + ') || '—'}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Faculty: {g.facultyIds.map(fid => faculty.find(f => f.id === fid)?.name).filter(Boolean).join(', ') || '—'}
-                  </p>
-                </div>
-                <button onClick={() => deleteLabGroup(g.id)} className="text-destructive hover:text-destructive/80">
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
-            {labGroups.length === 0 && <p className="text-xs text-muted-foreground italic">No lab groups yet.</p>}
-          </div>
-        </div>
       </div>
     </div>
   );
