@@ -67,6 +67,22 @@ const GeneratePage = () => {
         supabase.from('faculty_sections').select('faculty_id, section_id'),
       ]);
 
+      // Combined lab groups for this section (multi-subject, multi-faculty sharing one room)
+      const [lgRes, lgsRes, lgfRes] = await Promise.all([
+        supabase.from('lab_groups' as any).select('*').eq('section_id', selectedSection),
+        supabase.from('lab_group_subjects' as any).select('*'),
+        supabase.from('lab_group_faculty' as any).select('*'),
+      ]);
+      const labGroupsRaw = (lgRes.data || []) as any[];
+      const labGroups = labGroupsRaw.map(g => ({
+        id: g.id,
+        name: g.name,
+        subjectIds: ((lgsRes.data || []) as any[]).filter(r => r.lab_group_id === g.id).map(r => r.subject_id),
+        facultyIds: ((lgfRes.data || []) as any[]).filter(r => r.lab_group_id === g.id).map(r => r.faculty_id),
+      })).filter(g => g.subjectIds.length >= 2 && g.facultyIds.length >= 1);
+      // Subjects already handled via a lab group — skip them in the regular lab phase
+      const lgSubjectIds = new Set<string>(labGroups.flatMap(g => g.subjectIds));
+
       const subjects: SubjectRow[] = (subRes.data || []) as any;
       const faculty: FacultyRow[] = facRes.data || [];
       const rooms: RoomRow[] = roomRes.data || [];
@@ -238,6 +254,95 @@ const GeneratePage = () => {
       const labSubjects = subjects.filter(s => s.type === 'lab');
       const theorySubjects = subjects.filter(s => s.type === 'theory');
 
+      // ═══════════════════════════════════════════════════════════
+      // PHASE 1.5: Combined lab groups
+      //   - All faculty in the group must be free at the same slot(s)
+      //   - A lab room must be free
+      //   - We store ONE timetable entry per slot (using the group's first
+      //     subject + first faculty) and mark every other group faculty as
+      //     occupied so no one else can be double-booked.
+      // ═══════════════════════════════════════════════════════════
+      for (const group of labGroups) {
+        // Hours = max hours_per_week among member subjects (they share the session)
+        const memberSubjects = group.subjectIds
+          .map(sid => subjects.find(s => s.id === sid))
+          .filter(Boolean) as SubjectRow[];
+        if (memberSubjects.length < 2) continue;
+
+        const groupFaculty = group.facultyIds
+          .map(fid => faculty.find(f => f.id === fid))
+          .filter(Boolean) as FacultyRow[];
+        if (groupFaculty.length < 1) {
+          conflicts.push(`Lab group "${group.name}" has no faculty assigned`);
+          continue;
+        }
+
+        const totalHours = Math.max(...memberSubjects.map(s => s.hours_per_week));
+        const primarySubject = memberSubjects[0];
+        const primaryFaculty = groupFaculty[0];
+        let scheduled = 0;
+
+        for (const day of workingDays) {
+          if (scheduled >= totalHours) break;
+          if (labDayUsed.has(day)) continue;
+
+          const validLabSlots = slotDefs
+            .map((s, i) => ({ ...s, index: i }))
+            .filter(s => s.index > 0 && s.index < lastSlotIndex);
+
+          const remaining = totalHours - scheduled;
+          const blockLen = config.continuousLab ? remaining : 1;
+
+          let placed = false;
+          for (let startIdx = 0; startIdx <= validLabSlots.length - blockLen && !placed; startIdx++) {
+            const block = validLabSlots.slice(startIdx, startIdx + blockLen);
+
+            // ALL group faculty must be free at every slot in the block + a lab room must be free
+            const allOk = block.every(s => {
+              const occ = getOcc(`${day}-${s.start}`);
+              if (entries.some(e => e.day === day && e.start_time === s.start)) return false;
+              // every group faculty free at this slot
+              const allFacFree = groupFaculty.every(f =>
+                isFacultyAvailable(f, day, s.start) && !occ.facultyIds.has(f.id)
+              );
+              if (!allFacFree) return false;
+              return rooms.some(r => r.type === 'lab' && !occ.roomIds.has(r.id));
+            });
+            if (!allOk) continue;
+
+            // Place one entry per slot using primary subject/faculty,
+            // but mark every other group faculty as occupied at that slot.
+            for (const s of block) {
+              const occBefore = getOcc(`${day}-${s.start}`);
+              const labRoom = rooms.find(r => r.type === 'lab' && !occBefore.roomIds.has(r.id))!;
+              entries.push({
+                day, start_time: s.start, end_time: s.end,
+                subject_id: primarySubject.id,
+                faculty_id: primaryFaculty.id,
+                room_id: labRoom.id,
+                section_id: selectedSection,
+              });
+              const occ = getOcc(`${day}-${s.start}`);
+              groupFaculty.forEach(f => occ.facultyIds.add(f.id));
+              occ.roomIds.add(labRoom.id);
+              // mark all member subjects as scheduled for this day (so theory rules etc. respect it)
+              memberSubjects.forEach(ms => {
+                subjectDayUsed[ms.id].add(day);
+                subjectScheduledHours[ms.id] = (subjectScheduledHours[ms.id] || 0) + 1;
+              });
+              sectionFacultyDayUsed.add(`${primaryFaculty.id}-${day}`);
+            }
+            labDayUsed.add(day);
+            scheduled += blockLen;
+            placed = true;
+          }
+        }
+
+        if (scheduled < totalHours) {
+          conflicts.push(`Combined lab "${group.name}": only scheduled ${scheduled}/${totalHours} hrs — no slot where all faculty were free together`);
+        }
+      }
+
       // ═══════════════════════════════════════════
       // PHASE 1: Place Games/Sports in LAST period
       // ═══════════════════════════════════════════
@@ -261,6 +366,8 @@ const GeneratePage = () => {
       // PHASE 2: Place Lab sessions (continuous) + Pre-lab theory
       // ═══════════════════════════════════════════════════
       for (const labSub of labSubjects) {
+        // Skip subjects already covered by a combined lab group
+        if (lgSubjectIds.has(labSub.id)) continue;
         const assignedFacList = getAssignedFaculty([labSub.id]);
         if (assignedFacList.length === 0) { conflicts.push(`No faculty assigned to this section for ${labSub.name}`); continue; }
 
