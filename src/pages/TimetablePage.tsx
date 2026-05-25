@@ -32,6 +32,7 @@ const TimetablePage = () => {
   const [facultyMap, setFacultyMap] = useState<Map<string, any>>(new Map());
   const [roomMap, setRoomMap] = useState<Map<string, any>>(new Map());
   const [subjectColorMap, setSubjectColorMap] = useState<Map<string, number>>(new Map());
+  const [sectionSubjectIds, setSectionSubjectIds] = useState<Set<string>>(new Set());
 
   const config = getSchoolConfig();
   const DAYS = config.workingDays;
@@ -64,8 +65,16 @@ const TimetablePage = () => {
   useEffect(() => {
     if (!selectedSection) { setEntries([]); return; }
     const fetchEntries = async () => {
-      const { data } = await supabase.from('timetable_entries').select('*').eq('section_id', selectedSection);
-      setEntries(data || []);
+      const [eRes, faRes] = await Promise.all([
+        supabase.from('timetable_entries').select('*').eq('section_id', selectedSection),
+        supabase.from('faculty_assignments').select('subject_id').eq('section_id', selectedSection),
+      ]);
+      setEntries(eRes.data || []);
+      // Subjects allocated to this section come from faculty_assignments;
+      // fall back to whatever subjects appear in this section's timetable.
+      const ids = new Set<string>((faRes.data || []).map((r: any) => r.subject_id));
+      (eRes.data || []).forEach((e: any) => ids.add(e.subject_id));
+      setSectionSubjectIds(ids);
     };
     fetchEntries();
   }, [selectedSection]);
@@ -117,7 +126,9 @@ const TimetablePage = () => {
           <>
             {/* Legend */}
             <div className="bg-card rounded-xl p-4 card-shadow mb-4 flex flex-wrap gap-3">
-              {Array.from(subjects.entries()).map(([id, sub]) => {
+              {Array.from(subjects.entries())
+                .filter(([id]) => sectionSubjectIds.has(id))
+                .map(([id, sub]) => {
                 const color = getColor(id);
                 return (
                   <div key={id} className="flex items-center gap-2 text-sm">
@@ -159,7 +170,7 @@ const TimetablePage = () => {
                           <td key={i} className="p-2">
                             <div className="rounded-lg border p-2 h-16 flex flex-col justify-center"
                               style={{ backgroundColor: color.bg, borderColor: color.border, color: color.text }}>
-                              <p className="font-semibold text-xs truncate">{sub?.code || '?'}</p>
+                              <p className="font-semibold text-xs truncate">{sub?.name || '?'}</p>
                               <p className="text-[10px] opacity-75 truncate">{fac?.name || '?'}</p>
                               <p className="text-[10px] opacity-60 truncate">{room?.name || '?'}</p>
                             </div>

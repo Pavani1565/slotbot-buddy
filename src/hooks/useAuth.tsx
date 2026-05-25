@@ -42,16 +42,23 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   useEffect(() => {
+    // Track which user we've already fetched a role for, so we don't run
+    // fetchRole twice on initial mount (onAuthStateChange fires INITIAL_SESSION
+    // and getSession() also resolves). Double-fetching flips `loading`
+    // true->false->true->false, causing every protected page to render twice.
+    let lastFetchedUserId: string | null = null;
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (_event, session) => {
         setSession(session);
         setUser(session?.user ?? null);
         if (session?.user) {
-          // Keep loading=true until role is resolved, to prevent
-          // ProtectedRoute from briefly redirecting to /role-select.
+          if (lastFetchedUserId === session.user.id) return; // already fetched
+          lastFetchedUserId = session.user.id;
           setLoading(true);
           setTimeout(() => fetchRole(session.user.id), 0);
         } else {
+          lastFetchedUserId = null;
           setRole(null);
           setLoading(false);
         }
@@ -62,7 +69,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setSession(session);
       setUser(session?.user ?? null);
       if (session?.user) {
-        fetchRole(session.user.id); // sets loading=false when done
+        if (lastFetchedUserId === session.user.id) return;
+        lastFetchedUserId = session.user.id;
+        fetchRole(session.user.id);
       } else {
         setLoading(false);
       }
