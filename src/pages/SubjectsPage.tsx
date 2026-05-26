@@ -3,7 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Trash2, Plus, Link2, Edit2, Check, X, Layers } from 'lucide-react';
+import { Trash2, Plus, Link2, Edit2, Check, X } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
 
 interface Subject {
@@ -13,16 +13,6 @@ interface Subject {
   type: string;
   hours_per_week: number;
   linked_subject_id: string | null;
-}
-interface BranchRow { id: string; name: string; code: string; }
-interface SectionRow { id: string; name: string; branch_id: string; }
-interface FacultyRow { id: string; name: string; }
-interface LabGroup {
-  id: string;
-  name: string;
-  section_id: string;
-  subjectIds: string[];
-  facultyIds: string[];
 }
 
 const SUBJECT_TYPES = [
@@ -47,50 +37,12 @@ const SubjectsPage = () => {
   const [eHours, setEHours] = useState('3');
   const [eLinked, setELinked] = useState('');
 
-  // Lab groups
-  const [branches, setBranches] = useState<BranchRow[]>([]);
-  const [sections, setSections] = useState<SectionRow[]>([]);
-  const [faculty, setFaculty] = useState<FacultyRow[]>([]);
-  const [labGroups, setLabGroups] = useState<LabGroup[]>([]);
-  const [lgName, setLgName] = useState('');
-  const [lgSection, setLgSection] = useState('');
-  const [lgSubjects, setLgSubjects] = useState<string[]>([]);
-  const [lgFaculty, setLgFaculty] = useState<string[]>([]);
-
   const fetchSubjects = async () => {
     const { data } = await supabase.from('subjects').select('*').order('name');
     if (data) setSubjects(data as any);
   };
 
-  const fetchExtras = async () => {
-    const [brRes, secRes, facRes, lgRes, lgsRes, lgfRes] = await Promise.all([
-      supabase.from('branches').select('*').order('name'),
-      supabase.from('sections').select('*').order('name'),
-      supabase.from('faculty').select('id, name').order('name'),
-      supabase.from('lab_groups' as any).select('*').order('name'),
-      supabase.from('lab_group_subjects' as any).select('*'),
-      supabase.from('lab_group_faculty' as any).select('*'),
-    ]);
-    if (brRes.data) setBranches(brRes.data as any);
-    if (secRes.data) setSections(secRes.data as any);
-    if (facRes.data) setFaculty(facRes.data as any);
-    if (lgRes.data) {
-      const groups: LabGroup[] = (lgRes.data as any[]).map(g => ({
-        id: g.id, name: g.name, section_id: g.section_id, subjectIds: [], facultyIds: [],
-      }));
-      (lgsRes.data as any[] || []).forEach(r => {
-        const g = groups.find(x => x.id === r.lab_group_id);
-        if (g) g.subjectIds.push(r.subject_id);
-      });
-      (lgfRes.data as any[] || []).forEach(r => {
-        const g = groups.find(x => x.id === r.lab_group_id);
-        if (g) g.facultyIds.push(r.faculty_id);
-      });
-      setLabGroups(groups);
-    }
-  };
-
-  useEffect(() => { fetchSubjects(); fetchExtras(); }, []);
+  useEffect(() => { fetchSubjects(); }, []);
 
   const handleAdd = async () => {
     if (!name.trim() || !code.trim()) return;
@@ -149,44 +101,6 @@ const SubjectsPage = () => {
     if (!id) return null;
     const s = subjects.find(x => x.id === id);
     return s ? `${s.code} - ${s.name}` : null;
-  };
-
-  const getSectionLabel = (sectionId: string) => {
-    const sec = sections.find(s => s.id === sectionId);
-    if (!sec) return '?';
-    const br = branches.find(b => b.id === sec.branch_id);
-    return br ? `${br.code} - ${sec.name}` : sec.name;
-  };
-
-  const addLabGroup = async () => {
-    if (!lgName.trim() || !lgSection || lgSubjects.length < 2) {
-      toast({ title: 'Need at least 2 subjects', description: 'A lab group combines 2+ subjects in one session.', variant: 'destructive' });
-      return;
-    }
-    const { data, error } = await supabase.from('lab_groups' as any)
-      .insert({ name: lgName.trim(), section_id: lgSection })
-      .select().single();
-    if (error || !data) { toast({ title: 'Error', description: error?.message, variant: 'destructive' }); return; }
-    const groupId = (data as any).id;
-    if (lgSubjects.length > 0) {
-      await supabase.from('lab_group_subjects' as any).insert(
-        lgSubjects.map(sid => ({ lab_group_id: groupId, subject_id: sid }))
-      );
-    }
-    if (lgFaculty.length > 0) {
-      await supabase.from('lab_group_faculty' as any).insert(
-        lgFaculty.map(fid => ({ lab_group_id: groupId, faculty_id: fid }))
-      );
-    }
-    setLgName(''); setLgSection(''); setLgSubjects([]); setLgFaculty([]);
-    fetchExtras();
-    toast({ title: 'Lab group created' });
-  };
-
-  const deleteLabGroup = async (id: string) => {
-    const { error } = await supabase.from('lab_groups' as any).delete().eq('id', id);
-    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
-    fetchExtras();
   };
 
   return (
