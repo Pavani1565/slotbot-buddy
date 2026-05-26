@@ -3,7 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Trash2, Plus, Link2, Edit2, Check, X, Layers } from 'lucide-react';
+import { Trash2, Plus, Link2, Edit2, Check, X } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
 
 interface Subject {
@@ -13,16 +13,6 @@ interface Subject {
   type: string;
   hours_per_week: number;
   linked_subject_id: string | null;
-}
-interface BranchRow { id: string; name: string; code: string; }
-interface SectionRow { id: string; name: string; branch_id: string; }
-interface FacultyRow { id: string; name: string; }
-interface LabGroup {
-  id: string;
-  name: string;
-  section_id: string;
-  subjectIds: string[];
-  facultyIds: string[];
 }
 
 const SUBJECT_TYPES = [
@@ -47,50 +37,12 @@ const SubjectsPage = () => {
   const [eHours, setEHours] = useState('3');
   const [eLinked, setELinked] = useState('');
 
-  // Lab groups
-  const [branches, setBranches] = useState<BranchRow[]>([]);
-  const [sections, setSections] = useState<SectionRow[]>([]);
-  const [faculty, setFaculty] = useState<FacultyRow[]>([]);
-  const [labGroups, setLabGroups] = useState<LabGroup[]>([]);
-  const [lgName, setLgName] = useState('');
-  const [lgSection, setLgSection] = useState('');
-  const [lgSubjects, setLgSubjects] = useState<string[]>([]);
-  const [lgFaculty, setLgFaculty] = useState<string[]>([]);
-
   const fetchSubjects = async () => {
     const { data } = await supabase.from('subjects').select('*').order('name');
     if (data) setSubjects(data as any);
   };
 
-  const fetchExtras = async () => {
-    const [brRes, secRes, facRes, lgRes, lgsRes, lgfRes] = await Promise.all([
-      supabase.from('branches').select('*').order('name'),
-      supabase.from('sections').select('*').order('name'),
-      supabase.from('faculty').select('id, name').order('name'),
-      supabase.from('lab_groups' as any).select('*').order('name'),
-      supabase.from('lab_group_subjects' as any).select('*'),
-      supabase.from('lab_group_faculty' as any).select('*'),
-    ]);
-    if (brRes.data) setBranches(brRes.data as any);
-    if (secRes.data) setSections(secRes.data as any);
-    if (facRes.data) setFaculty(facRes.data as any);
-    if (lgRes.data) {
-      const groups: LabGroup[] = (lgRes.data as any[]).map(g => ({
-        id: g.id, name: g.name, section_id: g.section_id, subjectIds: [], facultyIds: [],
-      }));
-      (lgsRes.data as any[] || []).forEach(r => {
-        const g = groups.find(x => x.id === r.lab_group_id);
-        if (g) g.subjectIds.push(r.subject_id);
-      });
-      (lgfRes.data as any[] || []).forEach(r => {
-        const g = groups.find(x => x.id === r.lab_group_id);
-        if (g) g.facultyIds.push(r.faculty_id);
-      });
-      setLabGroups(groups);
-    }
-  };
-
-  useEffect(() => { fetchSubjects(); fetchExtras(); }, []);
+  useEffect(() => { fetchSubjects(); }, []);
 
   const handleAdd = async () => {
     if (!name.trim() || !code.trim()) return;
@@ -144,49 +96,10 @@ const SubjectsPage = () => {
   };
 
   const theorySubjects = subjects.filter(s => s.type === 'theory');
-  const labSubjects = subjects.filter(s => s.type === 'lab');
   const getLinkedName = (id: string | null) => {
     if (!id) return null;
     const s = subjects.find(x => x.id === id);
     return s ? `${s.code} - ${s.name}` : null;
-  };
-
-  const getSectionLabel = (sectionId: string) => {
-    const sec = sections.find(s => s.id === sectionId);
-    if (!sec) return '?';
-    const br = branches.find(b => b.id === sec.branch_id);
-    return br ? `${br.code} - ${sec.name}` : sec.name;
-  };
-
-  const addLabGroup = async () => {
-    if (!lgName.trim() || !lgSection || lgSubjects.length < 2) {
-      toast({ title: 'Need at least 2 subjects', description: 'A lab group combines 2+ subjects in one session.', variant: 'destructive' });
-      return;
-    }
-    const { data, error } = await supabase.from('lab_groups' as any)
-      .insert({ name: lgName.trim(), section_id: lgSection })
-      .select().single();
-    if (error || !data) { toast({ title: 'Error', description: error?.message, variant: 'destructive' }); return; }
-    const groupId = (data as any).id;
-    if (lgSubjects.length > 0) {
-      await supabase.from('lab_group_subjects' as any).insert(
-        lgSubjects.map(sid => ({ lab_group_id: groupId, subject_id: sid }))
-      );
-    }
-    if (lgFaculty.length > 0) {
-      await supabase.from('lab_group_faculty' as any).insert(
-        lgFaculty.map(fid => ({ lab_group_id: groupId, faculty_id: fid }))
-      );
-    }
-    setLgName(''); setLgSection(''); setLgSubjects([]); setLgFaculty([]);
-    fetchExtras();
-    toast({ title: 'Lab group created' });
-  };
-
-  const deleteLabGroup = async (id: string) => {
-    const { error } = await supabase.from('lab_groups' as any).delete().eq('id', id);
-    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
-    fetchExtras();
   };
 
   return (
@@ -232,96 +145,6 @@ const SubjectsPage = () => {
           )}
 
           <Button onClick={handleAdd} className="gap-2"><Plus className="w-4 h-4" /> Add Subject</Button>
-        </div>
-
-        {/* Lab Groups: combine 2+ subjects into one shared lab session.
-            Placed right after the Add Subject box per UX request. */}
-        <div className="bg-card rounded-xl p-6 card-shadow mb-6">
-          <div className="flex items-center gap-2 mb-2">
-            <Layers className="w-5 h-5 text-primary" />
-            <h3 className="font-display font-semibold text-foreground">Combined Lab Groups</h3>
-          </div>
-          <p className="text-xs text-muted-foreground mb-4">
-            Group 2+ lab subjects that run together in one room with one or more faculty (e.g. one physics lab covering two combined subjects). All selected faculty must be available at the same time.
-          </p>
-
-          {labSubjects.length < 2 ? (
-            <p className="text-sm text-muted-foreground italic">Add at least 2 lab subjects above to create a combined lab group.</p>
-          ) : (
-            <div className="space-y-3 mb-4">
-              <Input placeholder="Group name (e.g. Physics + Chemistry Lab)" value={lgName} onChange={e => setLgName(e.target.value)} />
-
-              <div>
-                <p className="text-sm font-medium text-foreground mb-1">Section:</p>
-                <select value={lgSection} onChange={e => setLgSection(e.target.value)}
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
-                  <option value="">— Select section —</option>
-                  {sections.map(s => (
-                    <option key={s.id} value={s.id}>{getSectionLabel(s.id)}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <p className="text-sm font-medium text-foreground mb-1">Combined Subjects (pick 2 or more):</p>
-                <div className="flex flex-wrap gap-2">
-                  {labSubjects.map(s => {
-                    const active = lgSubjects.includes(s.id);
-                    return (
-                      <button key={s.id} type="button"
-                        onClick={() => setLgSubjects(prev => active ? prev.filter(x => x !== s.id) : [...prev, s.id])}
-                        className={`px-3 py-1.5 rounded-lg text-sm border transition-colors ${
-                          active ? 'bg-primary text-primary-foreground border-primary' : 'bg-muted text-muted-foreground border-border'
-                        }`}>
-                        {s.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <p className="text-sm font-medium text-foreground mb-1">Faculty (all must be free at the same slot):</p>
-                <div className="flex flex-wrap gap-2">
-                  {faculty.map(f => {
-                    const active = lgFaculty.includes(f.id);
-                    return (
-                      <button key={f.id} type="button"
-                        onClick={() => setLgFaculty(prev => active ? prev.filter(x => x !== f.id) : [...prev, f.id])}
-                        className={`px-3 py-1.5 rounded-lg text-sm border transition-colors ${
-                          active ? 'bg-accent text-accent-foreground border-accent' : 'bg-muted text-muted-foreground border-border'
-                        }`}>
-                        {f.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <Button onClick={addLabGroup} className="gap-2"><Plus className="w-4 h-4" /> Create Lab Group</Button>
-            </div>
-          )}
-
-          <div className="space-y-2">
-            {labGroups.map(g => (
-              <div key={g.id} className="border border-border rounded-lg p-3 flex items-start justify-between">
-                <div className="text-sm">
-                  <p className="font-semibold text-card-foreground">{g.name}</p>
-                  <p className="text-xs text-muted-foreground">Section: {getSectionLabel(g.section_id)}</p>
-                  <p className="text-xs text-muted-foreground">
-                    Subjects: {g.subjectIds.map(sid => subjects.find(s => s.id === sid)?.name).filter(Boolean).join(' + ') || '—'}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Faculty: {g.facultyIds.map(fid => faculty.find(f => f.id === fid)?.name).filter(Boolean).join(', ') || '—'}
-                  </p>
-                </div>
-                <button onClick={() => deleteLabGroup(g.id)} className="text-destructive hover:text-destructive/80">
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
-            {labGroups.length === 0 && <p className="text-xs text-muted-foreground italic">No lab groups yet.</p>}
-          </div>
         </div>
 
         <div className="space-y-3">

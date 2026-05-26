@@ -4,7 +4,7 @@ import { getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Trash2, Plus, Edit2, Check, X } from 'lucide-react';
+import { Trash2, Plus, Edit2, Check, X, Layers } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
 
 interface FacultyRow { id: string; name: string; department: string; available_days: string[]; }
@@ -12,6 +12,13 @@ interface SubjectRow { id: string; name: string; code: string; }
 interface BranchRow { id: string; name: string; code: string; }
 interface SectionRow { id: string; name: string; branch_id: string; }
 interface AssignmentRow { subjectId: string; sectionIds: string[]; }
+interface LabSession {
+  id: string;
+  name: string;
+  section_id: string;
+  subjectIds: string[];
+  facultyIds: string[];
+}
 
 const FacultyPage = () => {
   const config = getSchoolConfig();
@@ -25,6 +32,13 @@ const FacultyPage = () => {
   // Per-faculty list of "subject taught to which sections"
   const [facultyAssignments, setFacultyAssignments] = useState<Record<string, AssignmentRow[]>>({});
   const [facultyAvailability, setFacultyAvailability] = useState<Record<string, Record<string, string[]>>>({});
+
+  // Lab sessions (co-teaching + combined labs) — stored in lab_groups tables
+  const [labSessions, setLabSessions] = useState<LabSession[]>([]);
+  const [lsName, setLsName] = useState('');
+  const [lsSection, setLsSection] = useState('');
+  const [lsSubjects, setLsSubjects] = useState<string[]>([]);
+  const [lsFaculty, setLsFaculty] = useState<string[]>([]);
 
   // Add form
   const [name, setName] = useState('');
@@ -40,18 +54,36 @@ const FacultyPage = () => {
   const [editSlots, setEditSlots] = useState<Record<string, string[]>>({});
 
   const fetchData = async () => {
-    const [facRes, subRes, brRes, secRes, faRes, assignRes] = await Promise.all([
+    const [facRes, subRes, brRes, secRes, faRes, assignRes, lgRes, lgsRes, lgfRes] = await Promise.all([
       supabase.from('faculty').select('*').order('name'),
       supabase.from('subjects').select('id, name, code').order('name'),
       supabase.from('branches').select('*').order('name'),
       supabase.from('sections').select('*').order('name'),
       supabase.from('faculty_availability').select('*'),
       supabase.from('faculty_assignments' as any).select('*'),
+      supabase.from('lab_groups' as any).select('*').order('name'),
+      supabase.from('lab_group_subjects' as any).select('*'),
+      supabase.from('lab_group_faculty' as any).select('*'),
     ]);
     if (facRes.data) setFaculty(facRes.data);
     if (subRes.data) setSubjects(subRes.data);
     if (brRes.data) setBranches(brRes.data);
     if (secRes.data) setSections(secRes.data);
+
+    if (lgRes.data) {
+      const sessions: LabSession[] = (lgRes.data as any[]).map(g => ({
+        id: g.id, name: g.name, section_id: g.section_id, subjectIds: [], facultyIds: [],
+      }));
+      (lgsRes.data as any[] || []).forEach(r => {
+        const s = sessions.find(x => x.id === r.lab_group_id);
+        if (s) s.subjectIds.push(r.subject_id);
+      });
+      (lgfRes.data as any[] || []).forEach(r => {
+        const s = sessions.find(x => x.id === r.lab_group_id);
+        if (s) s.facultyIds.push(r.faculty_id);
+      });
+      setLabSessions(sessions);
+    }
 
     if (assignRes.data) {
       // Group rows into per-faculty list of {subjectId, sectionIds[]}
@@ -197,6 +229,33 @@ const FacultyPage = () => {
     if (!sec) return '?';
     const br = branches.find(b => b.id === sec.branch_id);
     return br ? `${br.code} - ${sec.name}` : sec.name;
+  };
+
+  const addLabSession = async () => {
+    if (!lsName.trim() || !lsSection || lsSubjects.length < 1 || lsFaculty.length < 1) {
+      toast({ title: 'Missing fields', description: 'Name, section, at least 1 subject and 1 faculty are required.', variant: 'destructive' });
+      return;
+    }
+    const { data, error } = await supabase.from('lab_groups' as any)
+      .insert({ name: lsName.trim(), section_id: lsSection })
+      .select().single();
+    if (error || !data) { toast({ title: 'Error', description: error?.message, variant: 'destructive' }); return; }
+    const groupId = (data as any).id;
+    await supabase.from('lab_group_subjects' as any).insert(
+      lsSubjects.map(sid => ({ lab_group_id: groupId, subject_id: sid }))
+    );
+    await supabase.from('lab_group_faculty' as any).insert(
+      lsFaculty.map(fid => ({ lab_group_id: groupId, faculty_id: fid }))
+    );
+    setLsName(''); setLsSection(''); setLsSubjects([]); setLsFaculty([]);
+    fetchData();
+    toast({ title: 'Lab session saved' });
+  };
+
+  const deleteLabSession = async (id: string) => {
+    const { error } = await supabase.from('lab_groups' as any).delete().eq('id', id);
+    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+    fetchData();
   };
 
   const ToggleChips = ({ items, selected, onToggle, labelFn }: {
@@ -369,6 +428,96 @@ const FacultyPage = () => {
           </div>
 
           <Button onClick={handleAdd} className="gap-2"><Plus className="w-4 h-4" /> Add Faculty</Button>
+        </div>
+
+        {/* Lab Sessions: assign 1+ subjects and 1+ faculty to one shared lab block.
+            Supports co-teaching (1 subject, 2 teachers) and combined labs (2 subjects, 1 shared room). */}
+        <div className="bg-card rounded-xl p-6 card-shadow mb-6">
+          <div className="flex items-center gap-2 mb-2">
+            <Layers className="w-5 h-5 text-primary" />
+            <h3 className="font-display font-semibold text-foreground">Lab Sessions (Co-teaching & Combined Labs)</h3>
+          </div>
+          <p className="text-xs text-muted-foreground mb-4">
+            Use this to assign <b>two teachers to a single lab</b>, or to mark <b>two subjects sharing the same lab slot</b>. All selected faculty must be free at the same time for the scheduler to place this block.
+          </p>
+
+          {subjects.length === 0 || sections.length === 0 || faculty.length === 0 ? (
+            <p className="text-sm text-muted-foreground italic">Add subjects, sections and faculty first.</p>
+          ) : (
+            <div className="space-y-3 mb-4">
+              <Input placeholder="Session name (e.g. CSE-A Physics Lab)" value={lsName} onChange={e => setLsName(e.target.value)} />
+
+              <div>
+                <p className="text-sm font-medium text-foreground mb-1">Section:</p>
+                <select value={lsSection} onChange={e => setLsSection(e.target.value)}
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+                  <option value="">— Select section —</option>
+                  {sections.map(s => (
+                    <option key={s.id} value={s.id}>{getSectionLabel(s.id)}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <p className="text-sm font-medium text-foreground mb-1">Lab Subject(s) — pick 1 (normal lab) or 2+ (combined lab):</p>
+                <div className="flex flex-wrap gap-2">
+                  {subjects.map(s => {
+                    const active = lsSubjects.includes(s.id);
+                    return (
+                      <button key={s.id} type="button"
+                        onClick={() => setLsSubjects(prev => active ? prev.filter(x => x !== s.id) : [...prev, s.id])}
+                        className={`px-3 py-1.5 rounded-lg text-sm border transition-colors ${
+                          active ? 'bg-primary text-primary-foreground border-primary' : 'bg-muted text-muted-foreground border-border'
+                        }`}>
+                        {s.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <p className="text-sm font-medium text-foreground mb-1">Faculty in-charge — pick 1 or 2+ (co-teaching):</p>
+                <div className="flex flex-wrap gap-2">
+                  {faculty.map(f => {
+                    const active = lsFaculty.includes(f.id);
+                    return (
+                      <button key={f.id} type="button"
+                        onClick={() => setLsFaculty(prev => active ? prev.filter(x => x !== f.id) : [...prev, f.id])}
+                        className={`px-3 py-1.5 rounded-lg text-sm border transition-colors ${
+                          active ? 'bg-accent text-accent-foreground border-accent' : 'bg-muted text-muted-foreground border-border'
+                        }`}>
+                        {f.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <Button onClick={addLabSession} className="gap-2"><Plus className="w-4 h-4" /> Save Lab Session</Button>
+            </div>
+          )}
+
+          <div className="space-y-2">
+            {labSessions.map(g => (
+              <div key={g.id} className="border border-border rounded-lg p-3 flex items-start justify-between">
+                <div className="text-sm">
+                  <p className="font-semibold text-card-foreground">{g.name}</p>
+                  <p className="text-xs text-muted-foreground">Section: {getSectionLabel(g.section_id)}</p>
+                  <p className="text-xs text-muted-foreground">
+                    Subjects: {g.subjectIds.map(sid => subjects.find(s => s.id === sid)?.name).filter(Boolean).join(' + ') || '—'}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Faculty: {g.facultyIds.map(fid => faculty.find(f => f.id === fid)?.name).filter(Boolean).join(', ') || '—'}
+                  </p>
+                </div>
+                <button onClick={() => deleteLabSession(g.id)} className="text-destructive hover:text-destructive/80">
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+            {labSessions.length === 0 && <p className="text-xs text-muted-foreground italic">No lab sessions yet.</p>}
+          </div>
         </div>
 
         <div className="space-y-3">
