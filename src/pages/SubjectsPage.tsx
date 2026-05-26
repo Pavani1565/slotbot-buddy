@@ -96,7 +96,6 @@ const SubjectsPage = () => {
   };
 
   const theorySubjects = subjects.filter(s => s.type === 'theory');
-  const labSubjects = subjects.filter(s => s.type === 'lab');
   const getLinkedName = (id: string | null) => {
     if (!id) return null;
     const s = subjects.find(x => x.id === id);
