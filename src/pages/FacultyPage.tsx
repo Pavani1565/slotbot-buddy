@@ -231,12 +231,6 @@ const FacultyPage = () => {
     return br ? `${br.code} - ${sec.name}` : sec.name;
   };
 
-  const labSubjects = subjects.filter((s: any) => {
-    // SubjectRow doesn't carry type, so re-fetch via subjects state which only has id/name/code.
-    // We'll allow all subjects in the picker — scheduler treats them as one block regardless.
-    return true;
-  });
-
   const addLabSession = async () => {
     if (!lsName.trim() || !lsSection || lsSubjects.length < 1 || lsFaculty.length < 1) {
       toast({ title: 'Missing fields', description: 'Name, section, at least 1 subject and 1 faculty are required.', variant: 'destructive' });
