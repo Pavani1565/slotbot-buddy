@@ -578,10 +578,7 @@ const GeneratePage = () => {
             if (filled) break;
             // For fill phase, consider ANY faculty assigned to this section who teaches this subject
             // (ignore available_days so newly-added working days like Saturday still get filled)
-            const sectionFacIds = facSectionMap[selectedSection] ?? new Set<string>();
-            const assignedFac = faculty.filter(f =>
-              sectionFacIds.has(f.id) && facSubMap[f.id]?.has(subject.id)
-            );
+            const assignedFac = getAssignedFaculty([subject.id]);
             for (const fac of assignedFac) {
               // Only check timed availability if it was explicitly set for this day
               const timed = facAvailMap[fac.id]?.[day];
@@ -601,6 +598,49 @@ const GeneratePage = () => {
               subjectScheduledHours[subject.id] = (subjectScheduledHours[subject.id] || 0) + 1;
               subjectDayUsed[subject.id].add(day);
               filled = true;
+              break;
+            }
+          }
+        }
+      }
+
+      // ══════════════════════════════════════════════════════
+      // PHASE 6: RELAXED PASS — guarantee every subject gets
+      // its required hours by ignoring soft rules (available_days,
+      // available_slots, 1-per-day, morning preference). Only hard
+      // rules remain: no faculty/room clash and correct room type.
+      // ══════════════════════════════════════════════════════
+      for (const subject of subjects) {
+        const need = subject.hours_per_week - (subjectScheduledHours[subject.id] || 0);
+        if (need <= 0) continue;
+        const assignedFac = getAssignedFaculty([subject.id]);
+        if (assignedFac.length === 0) continue;
+        const roomType = subject.type === 'lab' ? 'lab' : 'classroom';
+
+        let placed = 0;
+        outer: for (const day of workingDays) {
+          for (const slot of slotDefs) {
+            if (placed >= need) break outer;
+            // Skip slot already filled for this section
+            if (entries.some(e => e.day === day && e.start_time === slot.start)) continue;
+            const occ = getOcc(`${day}-${slot.start}`);
+            for (const fac of assignedFac) {
+              if (occ.facultyIds.has(fac.id)) continue;
+              const suitableRooms = rooms.filter(r => r.type === roomType && !occ.roomIds.has(r.id));
+              const chosenRoom = (roomType === 'classroom' && homeRoom && !occ.roomIds.has(homeRoom.id))
+                ? homeRoom
+                : suitableRooms[0];
+              if (!chosenRoom) continue;
+              entries.push({
+                day, start_time: slot.start, end_time: slot.end,
+                subject_id: subject.id, faculty_id: fac.id,
+                room_id: chosenRoom.id, section_id: selectedSection,
+              });
+              occ.facultyIds.add(fac.id);
+              occ.roomIds.add(chosenRoom.id);
+              subjectScheduledHours[subject.id] = (subjectScheduledHours[subject.id] || 0) + 1;
+              subjectDayUsed[subject.id].add(day);
+              placed++;
               break;
             }
           }
