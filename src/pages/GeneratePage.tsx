@@ -77,15 +77,6 @@ const GeneratePage = () => {
         .eq('section_id', selectedSection);
       const facultyAssignments = (faRes || []) as FacultyAssignmentRow[];
       const sectionSubjectIds = new Set<string>(facultyAssignments.map((r) => r.subject_id));
-      if (sectionSubjectIds.size === 0) {
-        toast({
-          title: 'No assignments found',
-          description: 'Assign subjects and faculty to this section in Faculty Management first.',
-          variant: 'destructive',
-        });
-        setGenerating(false);
-        return;
-      }
       // Build a per-subject list of faculty assigned to teach it in this section
       const sectionSubjectFaculty: Record<string, Set<string>> = {};
       facultyAssignments.forEach((r) => {
@@ -108,6 +99,22 @@ const GeneratePage = () => {
         subjectIds: labGroupSubjects.filter(r => r.lab_group_id === g.id).map(r => r.subject_id),
         facultyIds: labGroupFaculty.filter(r => r.lab_group_id === g.id).map(r => r.faculty_id),
       })).filter(g => g.subjectIds.length >= 1 && g.facultyIds.length >= 1);
+      labGroups.forEach((group) => {
+        group.subjectIds.forEach((subjectId) => {
+          sectionSubjectIds.add(subjectId);
+          if (!sectionSubjectFaculty[subjectId]) sectionSubjectFaculty[subjectId] = new Set();
+          group.facultyIds.forEach((facultyId) => sectionSubjectFaculty[subjectId].add(facultyId));
+        });
+      });
+      if (sectionSubjectIds.size === 0) {
+        toast({
+          title: 'No assignments found',
+          description: 'Assign subjects and faculty to this section in Faculty Management first.',
+          variant: 'destructive',
+        });
+        setGenerating(false);
+        return;
+      }
       // Subjects already handled via a lab group — skip them in the regular lab phase
       const lgSubjectIds = new Set<string>(labGroups.flatMap(g => g.subjectIds));
 
