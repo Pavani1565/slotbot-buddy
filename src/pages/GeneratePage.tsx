@@ -56,11 +56,10 @@ const GeneratePage = () => {
     setResult(null);
 
     try {
-      const [subRes, facRes, roomRes, facultySubjectRes, facultyAvailabilityRes, facultySectionRes] = await Promise.all([
+      const [subRes, facRes, roomRes, facultyAvailabilityRes, facultySectionRes] = await Promise.all([
         supabase.from('subjects').select('*'),
         supabase.from('faculty').select('*'),
         supabase.from('rooms').select('*'),
-        supabase.from('faculty_subjects').select('*'),
         supabase.from('faculty_availability').select('*'),
         supabase.from('faculty_sections').select('faculty_id, section_id'),
       ]);
@@ -109,7 +108,6 @@ const GeneratePage = () => {
       const subjects: SubjectRow[] = allSubjects.filter(s => sectionSubjectIds.has(s.id));
       const faculty: FacultyRow[] = facRes.data || [];
       const rooms: RoomRow[] = roomRes.data || [];
-      const facultySubjects = facultySubjectRes.data || [];
       const facultyAvailability = facultyAvailabilityRes.data || [];
       const facultySections: FacultySectionRow[] = (facultySectionRes.data || []) as FacultySectionRow[];
 
@@ -120,7 +118,6 @@ const GeneratePage = () => {
       }
 
       // Build maps
-      const facSubMap = buildFacultySubjectMap(facultySubjects as any[]);
       const facAvailMap = buildFacultyAvailabilityMap(facultyAvailability as any[]);
       const facSectionMap = buildFacultySectionMap(facultySections);
       const sectionFacultyIds = facSectionMap[selectedSection] ?? new Set<string>();
