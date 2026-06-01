@@ -585,36 +585,32 @@ const GeneratePage = () => {
             if (placed >= need) break outer;
             // Skip slot already filled for this section
             if (entries.some(e => e.day === day && e.start_time === slot.start)) continue;
-            const occ = getOcc(`${day}-${slot.start}`);
             for (const fac of assignedFac) {
-              if (occ.facultyIds.has(fac.id)) continue;
-              const suitableRooms = rooms.filter(r => r.type === roomType && !occ.roomIds.has(r.id));
-              const chosenRoom = (roomType === 'classroom' && homeRoom && !occ.roomIds.has(homeRoom.id))
-                ? homeRoom
-                : suitableRooms[0];
-              if (!chosenRoom) continue;
-              entries.push({
-                day, start_time: slot.start, end_time: slot.end,
-                subject_id: subject.id, faculty_id: fac.id,
-                room_id: chosenRoom.id, section_id: selectedSection,
-              });
-              occ.facultyIds.add(fac.id);
-              occ.roomIds.add(chosenRoom.id);
-              subjectScheduledHours[subject.id] = (subjectScheduledHours[subject.id] || 0) + 1;
-              subjectDayUsed[subject.id].add(day);
-              placed++;
-              break;
+              if (tryPlace(subject.id, fac.id, day, slot.start, slot.end, roomType)) {
+                placed++;
+                break;
+              }
             }
           }
         }
       }
 
+      // Final safety: never save more rows for a subject than its configured hours/week.
+      const subjectLimits = new Map(subjects.map(subject => [subject.id, subject.hours_per_week]));
+      const savedCounts: Record<string, number> = {};
+      const cappedEntries = entries.filter(entry => {
+        const limit = subjectLimits.get(entry.subject_id);
+        if (!limit) return false;
+        savedCounts[entry.subject_id] = (savedCounts[entry.subject_id] || 0) + 1;
+        return savedCounts[entry.subject_id] <= limit;
+      });
+
       // ════════════════════════════
       // Save to database
       // ════════════════════════════
       await supabase.from('timetable_entries').delete().eq('section_id', selectedSection);
-      if (entries.length > 0) {
-        const { error } = await supabase.from('timetable_entries').insert(entries);
+      if (cappedEntries.length > 0) {
+        const { error } = await supabase.from('timetable_entries').insert(cappedEntries);
         if (error) {
           toast({ title: 'Error saving timetable', description: error.message, variant: 'destructive' });
           setGenerating(false);
@@ -622,12 +618,12 @@ const GeneratePage = () => {
         }
       }
 
-      setResult({ entries: entries.length, conflicts: [] });
+      setResult({ entries: cappedEntries.length, conflicts: [] });
 
       // 🔔 Voice notification on successful generation
       playAlarm();
       setTimeout(() => {
-        speakNotification(`Timetable generated successfully. ${entries.length} classes scheduled.`);
+        speakNotification(`Timetable generated successfully. ${cappedEntries.length} classes scheduled.`);
       }, 1100);
 
     } catch (err: any) {
