@@ -9,7 +9,6 @@ import { toast } from '@/hooks/use-toast';
 import { speakNotification, playAlarm } from '@/lib/notifications';
 import {
   buildFacultyAvailabilityMap,
-  buildFacultySectionMap,
   isFacultyAvailableAtSlot,
 } from '@/lib/timetable-helpers';
 
@@ -18,7 +17,6 @@ interface Section { id: string; name: string; branch_id: string; home_room_id?: 
 interface SubjectRow { id: string; name: string; code: string; type: string; hours_per_week: number; linked_subject_id: string | null; }
 interface FacultyRow { id: string; name: string; available_days: string[]; }
 interface RoomRow { id: string; name: string; type: string; capacity: number; building: string; floor: number; }
-interface FacultySectionRow { faculty_id: string; section_id: string; }
 
 type SlotDef = { start: string; end: string };
 type EntryData = { day: string; start_time: string; end_time: string; subject_id: string; faculty_id: string; room_id: string; section_id: string };
@@ -56,12 +54,11 @@ const GeneratePage = () => {
     setResult(null);
 
     try {
-      const [subRes, facRes, roomRes, facultyAvailabilityRes, facultySectionRes] = await Promise.all([
+      const [subRes, facRes, roomRes, facultyAvailabilityRes] = await Promise.all([
         supabase.from('subjects').select('*'),
         supabase.from('faculty').select('*'),
         supabase.from('rooms').select('*'),
         supabase.from('faculty_availability').select('*'),
-        supabase.from('faculty_sections').select('faculty_id, section_id'),
       ]);
 
       // Only subjects explicitly assigned to THIS section (via faculty_assignments)
@@ -109,7 +106,6 @@ const GeneratePage = () => {
       const faculty: FacultyRow[] = facRes.data || [];
       const rooms: RoomRow[] = roomRes.data || [];
       const facultyAvailability = facultyAvailabilityRes.data || [];
-      const facultySections: FacultySectionRow[] = (facultySectionRes.data || []) as FacultySectionRow[];
 
       if (subjects.length === 0 || faculty.length === 0 || rooms.length === 0) {
         toast({ title: 'Missing data', description: 'Add subjects, faculty and rooms first', variant: 'destructive' });
@@ -119,15 +115,13 @@ const GeneratePage = () => {
 
       // Build maps
       const facAvailMap = buildFacultyAvailabilityMap(facultyAvailability as any[]);
-      const facSectionMap = buildFacultySectionMap(facultySections);
-      const sectionFacultyIds = facSectionMap[selectedSection] ?? new Set<string>();
 
       const config = getSchoolConfig();
       const workingDays = config.workingDays;
       const slotDefs = generateSlotsFromConfig(config);
       const conflicts: string[] = [];
 
-      if (sectionFacultyIds.size === 0) {
+      if (Object.keys(sectionSubjectFaculty).length === 0) {
         toast({
           title: 'No faculty assigned to this section',
           description: 'Assign faculty to the selected section first, then generate the timetable.',
