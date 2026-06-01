@@ -296,7 +296,7 @@ const GeneratePage = () => {
         const memberSubjects = group.subjectIds
           .map(sid => subjects.find(s => s.id === sid))
           .filter(Boolean) as SubjectRow[];
-        if (memberSubjects.length < 2) continue;
+        if (memberSubjects.length < 1) continue;
 
         const groupFaculty = group.facultyIds
           .map(fid => faculty.find(f => f.id === fid))
@@ -567,51 +567,7 @@ const GeneratePage = () => {
       }
 
       // ══════════════════════════════════════════════════════
-      // PHASE 5: Fill any remaining empty slots so the timetable
-      // fully covers the working week (handles new days/timings
-      // added in School Settings even if hours_per_week is small).
-      // Iterates every (day, slot); if empty, places any eligible
-      // theory subject+faculty that fits.
-      // ══════════════════════════════════════════════════════
-      for (const day of workingDays) {
-        for (const slot of slotDefs) {
-          // Already filled?
-          if (entries.some(e => e.day === day && e.start_time === slot.start)) continue;
-
-          let filled = false;
-          // Try theory first; relax the "1 per day" rule for fill phase
-          for (const subject of theorySubjects) {
-            if (filled) break;
-            // For fill phase, consider ANY faculty assigned to this section who teaches this subject
-            // (ignore available_days so newly-added working days like Saturday still get filled)
-            const assignedFac = getAssignedFaculty([subject.id]);
-            for (const fac of assignedFac) {
-              // Only check timed availability if it was explicitly set for this day
-              const timed = facAvailMap[fac.id]?.[day];
-              if (timed && timed.size > 0 && !timed.has(slot.start)) continue;
-              const occ = getOcc(`${day}-${slot.start}`);
-              if (occ.facultyIds.has(fac.id)) continue;
-              const suitableRooms = rooms.filter(r => r.type === 'classroom' && !occ.roomIds.has(r.id));
-              const chosenRoom = (homeRoom && !occ.roomIds.has(homeRoom.id)) ? homeRoom : suitableRooms[0];
-              if (!chosenRoom) continue;
-              entries.push({
-                day, start_time: slot.start, end_time: slot.end,
-                subject_id: subject.id, faculty_id: fac.id,
-                room_id: chosenRoom.id, section_id: selectedSection,
-              });
-              occ.facultyIds.add(fac.id);
-              occ.roomIds.add(chosenRoom.id);
-              subjectScheduledHours[subject.id] = (subjectScheduledHours[subject.id] || 0) + 1;
-              subjectDayUsed[subject.id].add(day);
-              filled = true;
-              break;
-            }
-          }
-        }
-      }
-
-      // ══════════════════════════════════════════════════════
-      // PHASE 6: RELAXED PASS — guarantee every subject gets
+      // PHASE 5: RELAXED PASS — guarantee every subject gets
       // its required hours by ignoring soft rules (available_days,
       // available_slots, 1-per-day, morning preference). Only hard
       // rules remain: no faculty/room clash and correct room type.
