@@ -70,10 +70,10 @@ const TimetablePage = () => {
         supabase.from('faculty_assignments').select('subject_id').eq('section_id', selectedSection),
       ]);
       setEntries(eRes.data || []);
-      // Subjects allocated to this section come from faculty_assignments;
-      // fall back to whatever subjects appear in this section's timetable.
+      // Subjects allocated to this section come ONLY from faculty_assignments.
+      // We deliberately do NOT fall back to timetable entries, because a stale
+      // generation could otherwise pollute the legend with unrelated subjects.
       const ids = new Set<string>((faRes.data || []).map((r: any) => r.subject_id));
-      (eRes.data || []).forEach((e: any) => ids.add(e.subject_id));
       setSectionSubjectIds(ids);
     };
     fetchEntries();
