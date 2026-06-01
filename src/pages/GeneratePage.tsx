@@ -75,7 +75,8 @@ const GeneratePage = () => {
         .from('faculty_assignments')
         .select('subject_id, faculty_id, section_id')
         .eq('section_id', selectedSection);
-      const sectionSubjectIds = new Set<string>((faRes || []).map((r: any) => r.subject_id));
+      const facultyAssignments = (faRes || []) as FacultyAssignmentRow[];
+      const sectionSubjectIds = new Set<string>(facultyAssignments.map((r) => r.subject_id));
       if (sectionSubjectIds.size === 0) {
         toast({
           title: 'No assignments found',
@@ -87,33 +88,35 @@ const GeneratePage = () => {
       }
       // Build a per-subject list of faculty assigned to teach it in this section
       const sectionSubjectFaculty: Record<string, Set<string>> = {};
-      (faRes || []).forEach((r: any) => {
+      facultyAssignments.forEach((r) => {
         if (!sectionSubjectFaculty[r.subject_id]) sectionSubjectFaculty[r.subject_id] = new Set();
         sectionSubjectFaculty[r.subject_id].add(r.faculty_id);
       });
 
       // Combined lab groups for this section (multi-subject, multi-faculty sharing one room)
       const [lgRes, lgsRes, lgfRes] = await Promise.all([
-        supabase.from('lab_groups' as any).select('*').eq('section_id', selectedSection),
-        supabase.from('lab_group_subjects' as any).select('*'),
-        supabase.from('lab_group_faculty' as any).select('*'),
+        supabase.from('lab_groups').select('*').eq('section_id', selectedSection),
+        supabase.from('lab_group_subjects').select('*'),
+        supabase.from('lab_group_faculty').select('*'),
       ]);
-      const labGroupsRaw = (lgRes.data || []) as any[];
+      const labGroupsRaw = (lgRes.data || []) as LabGroupRow[];
+      const labGroupSubjects = (lgsRes.data || []) as LabGroupSubjectRow[];
+      const labGroupFaculty = (lgfRes.data || []) as LabGroupFacultyRow[];
       const labGroups = labGroupsRaw.map(g => ({
         id: g.id,
         name: g.name,
-        subjectIds: ((lgsRes.data || []) as any[]).filter(r => r.lab_group_id === g.id).map(r => r.subject_id),
-        facultyIds: ((lgfRes.data || []) as any[]).filter(r => r.lab_group_id === g.id).map(r => r.faculty_id),
+        subjectIds: labGroupSubjects.filter(r => r.lab_group_id === g.id).map(r => r.subject_id),
+        facultyIds: labGroupFaculty.filter(r => r.lab_group_id === g.id).map(r => r.faculty_id),
       })).filter(g => g.subjectIds.length >= 1 && g.facultyIds.length >= 1);
       // Subjects already handled via a lab group — skip them in the regular lab phase
       const lgSubjectIds = new Set<string>(labGroups.flatMap(g => g.subjectIds));
 
-      const allSubjects: SubjectRow[] = (subRes.data || []) as any;
+      const allSubjects = (subRes.data || []) as SubjectRow[];
       // Restrict scheduling strictly to subjects allocated to this section.
       const subjects: SubjectRow[] = allSubjects.filter(s => sectionSubjectIds.has(s.id));
       const faculty: FacultyRow[] = facRes.data || [];
       const rooms: RoomRow[] = roomRes.data || [];
-      const facultyAvailability = facultyAvailabilityRes.data || [];
+      const facultyAvailability = (facultyAvailabilityRes.data || []) as FacultyAvailabilityRow[];
 
       if (subjects.length === 0 || faculty.length === 0 || rooms.length === 0) {
         toast({ title: 'Missing data', description: 'Add subjects, faculty and rooms first', variant: 'destructive' });
@@ -122,7 +125,7 @@ const GeneratePage = () => {
       }
 
       // Build maps
-      const facAvailMap = buildFacultyAvailabilityMap(facultyAvailability as any[]);
+      const facAvailMap = buildFacultyAvailabilityMap(facultyAvailability);
 
       const config = getSchoolConfig();
       const workingDays = config.workingDays;
