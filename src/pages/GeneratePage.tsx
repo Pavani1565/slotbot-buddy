@@ -16,10 +16,18 @@ interface Branch { id: string; name: string; code: string; }
 interface Section { id: string; name: string; branch_id: string; home_room_id?: string | null; }
 interface SubjectRow { id: string; name: string; code: string; type: string; hours_per_week: number; linked_subject_id: string | null; }
 interface FacultyRow { id: string; name: string; available_days: string[]; }
-interface RoomRow { id: string; name: string; type: string; capacity: number; building: string; floor: number; }
+interface RoomRow { id: string; name: string; type: string; capacity: number; building: string; floor: number; section_id?: string | null; branch_id?: string | null; }
+interface FacultyAssignmentRow { subject_id: string; faculty_id: string; section_id: string; }
+interface FacultyAvailabilityRow { faculty_id: string; day: string; start_time: string; }
+interface LabGroupRow { id: string; name: string; section_id: string; }
+interface LabGroupSubjectRow { lab_group_id: string; subject_id: string; }
+interface LabGroupFacultyRow { lab_group_id: string; faculty_id: string; }
+interface TimetableEntryRow { day: string; start_time: string; faculty_id: string; room_id: string; }
 
 type SlotDef = { start: string; end: string };
 type EntryData = { day: string; start_time: string; end_time: string; subject_id: string; faculty_id: string; room_id: string; section_id: string };
+
+const getErrorMessage = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong';
 
 const GeneratePage = () => {
   const [branches, setBranches] = useState<Branch[]>([]);
