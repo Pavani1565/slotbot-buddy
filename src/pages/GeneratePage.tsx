@@ -10,8 +10,6 @@ import { speakNotification, playAlarm } from '@/lib/notifications';
 import {
   buildFacultyAvailabilityMap,
   buildFacultySectionMap,
-  buildFacultySubjectMap,
-  getEligibleFacultyForSection,
   isFacultyAvailableAtSlot,
 } from '@/lib/timetable-helpers';
 
@@ -224,6 +222,9 @@ const GeneratePage = () => {
 
       // Helper: try to place an entry
       const tryPlace = (subjectId: string, facultyId: string, day: string, start: string, end: string, roomType: string): boolean => {
+        const subject = subjects.find(s => s.id === subjectId);
+        if (!subject || (subjectScheduledHours[subjectId] || 0) >= subject.hours_per_week) return false;
+
         const key = `${day}-${start}`;
         const occ = getOcc(key);
         if (occ.facultyIds.has(facultyId)) return false;
@@ -275,9 +276,6 @@ const GeneratePage = () => {
         occ.facultyIds.add(facultyId);
         occ.roomIds.add(chosenRoomId!);
         sectionFacultyDayUsed.add(`${facultyId}-${day}`);
-        if ((subjectScheduledHours[subjectId] || 0) >= (subjects.find(s => s.id === subjectId)?.hours_per_week || Number.MAX_SAFE_INTEGER)) {
-          return true;
-        }
         subjectScheduledHours[subjectId] = (subjectScheduledHours[subjectId] || 0) + 1;
         subjectDayUsed[subjectId].add(day);
         return true;
