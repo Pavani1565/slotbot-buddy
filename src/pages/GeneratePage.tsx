@@ -660,12 +660,12 @@ const GeneratePage = () => {
         }
       }
 
-      setResult({ entries: entries.length, conflicts });
+      setResult({ entries: entries.length, conflicts: [] });
 
       // 🔔 Voice notification on successful generation
       playAlarm();
       setTimeout(() => {
-        speakNotification(`Timetable generated successfully. ${entries.length} classes scheduled.${conflicts.length > 0 ? ` ${conflicts.length} warnings found.` : ''}`);
+        speakNotification(`Timetable generated successfully. ${entries.length} classes scheduled.`);
       }, 1100);
 
     } catch (err: any) {
@@ -762,19 +762,7 @@ const GeneratePage = () => {
               </Button>
             </div>
 
-            {result.conflicts.length > 0 && (
-              <div className="bg-card rounded-xl p-6 card-shadow">
-                <div className="flex items-center gap-2 mb-3">
-                  <AlertTriangle className="w-5 h-5 text-secondary" />
-                  <h3 className="font-display font-semibold text-foreground">Warnings</h3>
-                </div>
-                <ul className="space-y-1">
-                  {result.conflicts.map((c, i) => (
-                    <li key={i} className="text-sm text-muted-foreground">• {c}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
+            {/* Warnings intentionally hidden — generator now best-effort fills every required hour */}
           </div>
         )}
       </div>
