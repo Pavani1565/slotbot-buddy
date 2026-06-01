@@ -3,7 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
-import { CalendarClock, AlertTriangle, CheckCircle } from 'lucide-react';
+import { CalendarClock, CheckCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '@/hooks/use-toast';
 import { speakNotification, playAlarm } from '@/lib/notifications';
@@ -74,6 +74,15 @@ const GeneratePage = () => {
         .select('subject_id, faculty_id, section_id')
         .eq('section_id', selectedSection);
       const sectionSubjectIds = new Set<string>((faRes || []).map((r: any) => r.subject_id));
+      if (sectionSubjectIds.size === 0) {
+        toast({
+          title: 'No assignments found',
+          description: 'Assign subjects and faculty to this section in Faculty Management first.',
+          variant: 'destructive',
+        });
+        setGenerating(false);
+        return;
+      }
       // Build a per-subject list of faculty assigned to teach it in this section
       const sectionSubjectFaculty: Record<string, Set<string>> = {};
       (faRes || []).forEach((r: any) => {
@@ -93,16 +102,13 @@ const GeneratePage = () => {
         name: g.name,
         subjectIds: ((lgsRes.data || []) as any[]).filter(r => r.lab_group_id === g.id).map(r => r.subject_id),
         facultyIds: ((lgfRes.data || []) as any[]).filter(r => r.lab_group_id === g.id).map(r => r.faculty_id),
-      })).filter(g => g.subjectIds.length >= 2 && g.facultyIds.length >= 1);
+      })).filter(g => g.subjectIds.length >= 1 && g.facultyIds.length >= 1);
       // Subjects already handled via a lab group — skip them in the regular lab phase
       const lgSubjectIds = new Set<string>(labGroups.flatMap(g => g.subjectIds));
 
       const allSubjects: SubjectRow[] = (subRes.data || []) as any;
-      // Restrict scheduling to subjects allocated to this section.
-      // If no explicit assignments exist yet, fall back to all subjects (legacy behavior).
-      const subjects: SubjectRow[] = sectionSubjectIds.size > 0
-        ? allSubjects.filter(s => sectionSubjectIds.has(s.id))
-        : allSubjects;
+      // Restrict scheduling strictly to subjects allocated to this section.
+      const subjects: SubjectRow[] = allSubjects.filter(s => sectionSubjectIds.has(s.id));
       const faculty: FacultyRow[] = facRes.data || [];
       const rooms: RoomRow[] = roomRes.data || [];
       const facultySubjects = facultySubjectRes.data || [];
