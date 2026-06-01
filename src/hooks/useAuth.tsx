@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, ReactNode } from 'react';
 import { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -89,8 +89,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setRole(newRole);
   };
 
+  // Memoize the context value so consumers don't re-render on every
+  // AuthProvider render (this was causing protected pages to mount twice
+  // when getSession() resolved right after onAuthStateChange).
+  const value = useMemo(
+    () => ({ session, user, role, loading, signOut, setUserRole }),
+    [session, user, role, loading]
+  );
+
   return (
-    <AuthContext.Provider value={{ session, user, role, loading, signOut, setUserRole }}>
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );
