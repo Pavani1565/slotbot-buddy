@@ -163,7 +163,7 @@ const GeneratePage = () => {
 
       // Load existing entries for OTHER sections
       const { data: existingEntries } = await supabase.from('timetable_entries').select('*').neq('section_id', selectedSection);
-      (existingEntries || []).forEach((e: any) => {
+      ((existingEntries || []) as TimetableEntryRow[]).forEach((e) => {
         const key = `${e.day}-${e.start_time}`;
         const occ = getOcc(key);
         occ.facultyIds.add(e.faculty_id);
@@ -184,9 +184,9 @@ const GeneratePage = () => {
       // Priority: explicit home_room_id > a classroom linked to this section >
       // a classroom linked to this section's branch.
       const currentSection = sections.find(s => s.id === selectedSection);
-      const sectionLinkedRoom = rooms.find(r => r.type === 'classroom' && (r as any).section_id === selectedSection);
+      const sectionLinkedRoom = rooms.find(r => r.type === 'classroom' && r.section_id === selectedSection);
       const branchLinkedRoom = currentSection
-        ? rooms.find(r => r.type === 'classroom' && (r as any).branch_id === currentSection.branch_id && !(r as any).section_id)
+        ? rooms.find(r => r.type === 'classroom' && r.branch_id === currentSection.branch_id && !r.section_id)
         : undefined;
       const homeRoomId =
         currentSection?.home_room_id ||
@@ -619,8 +619,8 @@ const GeneratePage = () => {
         speakNotification(`Timetable generated successfully. ${cappedEntries.length} classes scheduled.`);
       }, 1100);
 
-    } catch (err: any) {
-      toast({ title: 'Error', description: err.message, variant: 'destructive' });
+    } catch (err: unknown) {
+      toast({ title: 'Error', description: getErrorMessage(err), variant: 'destructive' });
     }
 
     setGenerating(false);
