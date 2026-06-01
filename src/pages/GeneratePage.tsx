@@ -67,6 +67,20 @@ const GeneratePage = () => {
         supabase.from('faculty_sections').select('faculty_id, section_id'),
       ]);
 
+      // Only subjects explicitly assigned to THIS section (via faculty_assignments)
+      // are eligible. This prevents subjects from other sections leaking in.
+      const { data: faRes } = await supabase
+        .from('faculty_assignments')
+        .select('subject_id, faculty_id, section_id')
+        .eq('section_id', selectedSection);
+      const sectionSubjectIds = new Set<string>((faRes || []).map((r: any) => r.subject_id));
+      // Build a per-subject list of faculty assigned to teach it in this section
+      const sectionSubjectFaculty: Record<string, Set<string>> = {};
+      (faRes || []).forEach((r: any) => {
+        if (!sectionSubjectFaculty[r.subject_id]) sectionSubjectFaculty[r.subject_id] = new Set();
+        sectionSubjectFaculty[r.subject_id].add(r.faculty_id);
+      });
+
       // Combined lab groups for this section (multi-subject, multi-faculty sharing one room)
       const [lgRes, lgsRes, lgfRes] = await Promise.all([
         supabase.from('lab_groups' as any).select('*').eq('section_id', selectedSection),
@@ -83,7 +97,12 @@ const GeneratePage = () => {
       // Subjects already handled via a lab group — skip them in the regular lab phase
       const lgSubjectIds = new Set<string>(labGroups.flatMap(g => g.subjectIds));
 
-      const subjects: SubjectRow[] = (subRes.data || []) as any;
+      const allSubjects: SubjectRow[] = (subRes.data || []) as any;
+      // Restrict scheduling to subjects allocated to this section.
+      // If no explicit assignments exist yet, fall back to all subjects (legacy behavior).
+      const subjects: SubjectRow[] = sectionSubjectIds.size > 0
+        ? allSubjects.filter(s => sectionSubjectIds.has(s.id))
+        : allSubjects;
       const faculty: FacultyRow[] = facRes.data || [];
       const rooms: RoomRow[] = roomRes.data || [];
       const facultySubjects = facultySubjectRes.data || [];
@@ -178,7 +197,11 @@ const GeneratePage = () => {
       });
 
       const getAssignedFaculty = (subjectIds: string[]) =>
-        getEligibleFacultyForSection({
+        sectionSubjectIds.size > 0
+          ? faculty.filter(f =>
+              subjectIds.some(sid => sectionSubjectFaculty[sid]?.has(f.id))
+            )
+          : getEligibleFacultyForSection({
           faculty,
           facultySectionMap: facSectionMap,
           facultySubjectMap: facSubMap,
