@@ -48,33 +48,35 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     // true->false->true->false, causing every protected page to render twice.
     let lastFetchedUserId: string | null = null;
 
+    const applySession = (nextSession: Session | null, deferRoleFetch = false) => {
+      const nextUser = nextSession?.user ?? null;
+      setSession((current) => (current?.user?.id === nextUser?.id ? current : nextSession));
+      setUser((current) => (current?.id === nextUser?.id ? current : nextUser));
+
+      if (nextUser) {
+        if (lastFetchedUserId === nextUser.id) return;
+        lastFetchedUserId = nextUser.id;
+        setLoading(true);
+        if (deferRoleFetch) {
+          setTimeout(() => fetchRole(nextUser.id), 0);
+        } else {
+          fetchRole(nextUser.id);
+        }
+      } else {
+        lastFetchedUserId = null;
+        setRole(null);
+        setLoading(false);
+      }
+    };
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (_event, session) => {
-        setSession(session);
-        setUser(session?.user ?? null);
-        if (session?.user) {
-          if (lastFetchedUserId === session.user.id) return; // already fetched
-          lastFetchedUserId = session.user.id;
-          setLoading(true);
-          setTimeout(() => fetchRole(session.user.id), 0);
-        } else {
-          lastFetchedUserId = null;
-          setRole(null);
-          setLoading(false);
-        }
+        applySession(session, true);
       }
     );
 
     supabase.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      if (session?.user) {
-        if (lastFetchedUserId === session.user.id) return;
-        lastFetchedUserId = session.user.id;
-        fetchRole(session.user.id);
-      } else {
-        setLoading(false);
-      }
+      applySession(session);
     });
 
     return () => subscription.unsubscribe();

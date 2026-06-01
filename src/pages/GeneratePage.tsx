@@ -3,15 +3,12 @@ import { supabase } from '@/integrations/supabase/client';
 import { getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
-import { CalendarClock, AlertTriangle, CheckCircle } from 'lucide-react';
+import { CalendarClock, CheckCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '@/hooks/use-toast';
 import { speakNotification, playAlarm } from '@/lib/notifications';
 import {
   buildFacultyAvailabilityMap,
-  buildFacultySectionMap,
-  buildFacultySubjectMap,
-  getEligibleFacultyForSection,
   isFacultyAvailableAtSlot,
 } from '@/lib/timetable-helpers';
 
@@ -19,11 +16,18 @@ interface Branch { id: string; name: string; code: string; }
 interface Section { id: string; name: string; branch_id: string; home_room_id?: string | null; }
 interface SubjectRow { id: string; name: string; code: string; type: string; hours_per_week: number; linked_subject_id: string | null; }
 interface FacultyRow { id: string; name: string; available_days: string[]; }
-interface RoomRow { id: string; name: string; type: string; capacity: number; building: string; floor: number; }
-interface FacultySectionRow { faculty_id: string; section_id: string; }
+interface RoomRow { id: string; name: string; type: string; capacity: number; building: string; floor: number; section_id?: string | null; branch_id?: string | null; }
+interface FacultyAssignmentRow { subject_id: string; faculty_id: string; section_id: string; }
+interface FacultyAvailabilityRow { faculty_id: string; day: string; start_time: string; }
+interface LabGroupRow { id: string; name: string; section_id: string; }
+interface LabGroupSubjectRow { lab_group_id: string; subject_id: string; }
+interface LabGroupFacultyRow { lab_group_id: string; faculty_id: string; }
+interface TimetableEntryRow { day: string; start_time: string; faculty_id: string; room_id: string; }
 
 type SlotDef = { start: string; end: string };
 type EntryData = { day: string; start_time: string; end_time: string; subject_id: string; faculty_id: string; room_id: string; section_id: string };
+
+const getErrorMessage = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong';
 
 const GeneratePage = () => {
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -58,13 +62,11 @@ const GeneratePage = () => {
     setResult(null);
 
     try {
-      const [subRes, facRes, roomRes, facultySubjectRes, facultyAvailabilityRes, facultySectionRes] = await Promise.all([
+      const [subRes, facRes, roomRes, facultyAvailabilityRes] = await Promise.all([
         supabase.from('subjects').select('*'),
         supabase.from('faculty').select('*'),
         supabase.from('rooms').select('*'),
-        supabase.from('faculty_subjects').select('*'),
         supabase.from('faculty_availability').select('*'),
-        supabase.from('faculty_sections').select('faculty_id, section_id'),
       ]);
 
       // Only subjects explicitly assigned to THIS section (via faculty_assignments)
@@ -73,41 +75,55 @@ const GeneratePage = () => {
         .from('faculty_assignments')
         .select('subject_id, faculty_id, section_id')
         .eq('section_id', selectedSection);
-      const sectionSubjectIds = new Set<string>((faRes || []).map((r: any) => r.subject_id));
+      const facultyAssignments = (faRes || []) as FacultyAssignmentRow[];
+      const sectionSubjectIds = new Set<string>(facultyAssignments.map((r) => r.subject_id));
       // Build a per-subject list of faculty assigned to teach it in this section
       const sectionSubjectFaculty: Record<string, Set<string>> = {};
-      (faRes || []).forEach((r: any) => {
+      facultyAssignments.forEach((r) => {
         if (!sectionSubjectFaculty[r.subject_id]) sectionSubjectFaculty[r.subject_id] = new Set();
         sectionSubjectFaculty[r.subject_id].add(r.faculty_id);
       });
 
       // Combined lab groups for this section (multi-subject, multi-faculty sharing one room)
       const [lgRes, lgsRes, lgfRes] = await Promise.all([
-        supabase.from('lab_groups' as any).select('*').eq('section_id', selectedSection),
-        supabase.from('lab_group_subjects' as any).select('*'),
-        supabase.from('lab_group_faculty' as any).select('*'),
+        supabase.from('lab_groups').select('*').eq('section_id', selectedSection),
+        supabase.from('lab_group_subjects').select('*'),
+        supabase.from('lab_group_faculty').select('*'),
       ]);
-      const labGroupsRaw = (lgRes.data || []) as any[];
+      const labGroupsRaw = (lgRes.data || []) as LabGroupRow[];
+      const labGroupSubjects = (lgsRes.data || []) as LabGroupSubjectRow[];
+      const labGroupFaculty = (lgfRes.data || []) as LabGroupFacultyRow[];
       const labGroups = labGroupsRaw.map(g => ({
         id: g.id,
         name: g.name,
-        subjectIds: ((lgsRes.data || []) as any[]).filter(r => r.lab_group_id === g.id).map(r => r.subject_id),
-        facultyIds: ((lgfRes.data || []) as any[]).filter(r => r.lab_group_id === g.id).map(r => r.faculty_id),
-      })).filter(g => g.subjectIds.length >= 2 && g.facultyIds.length >= 1);
+        subjectIds: labGroupSubjects.filter(r => r.lab_group_id === g.id).map(r => r.subject_id),
+        facultyIds: labGroupFaculty.filter(r => r.lab_group_id === g.id).map(r => r.faculty_id),
+      })).filter(g => g.subjectIds.length >= 1 && g.facultyIds.length >= 1);
+      labGroups.forEach((group) => {
+        group.subjectIds.forEach((subjectId) => {
+          sectionSubjectIds.add(subjectId);
+          if (!sectionSubjectFaculty[subjectId]) sectionSubjectFaculty[subjectId] = new Set();
+          group.facultyIds.forEach((facultyId) => sectionSubjectFaculty[subjectId].add(facultyId));
+        });
+      });
+      if (sectionSubjectIds.size === 0) {
+        toast({
+          title: 'No assignments found',
+          description: 'Assign subjects and faculty to this section in Faculty Management first.',
+          variant: 'destructive',
+        });
+        setGenerating(false);
+        return;
+      }
       // Subjects already handled via a lab group — skip them in the regular lab phase
       const lgSubjectIds = new Set<string>(labGroups.flatMap(g => g.subjectIds));
 
-      const allSubjects: SubjectRow[] = (subRes.data || []) as any;
-      // Restrict scheduling to subjects allocated to this section.
-      // If no explicit assignments exist yet, fall back to all subjects (legacy behavior).
-      const subjects: SubjectRow[] = sectionSubjectIds.size > 0
-        ? allSubjects.filter(s => sectionSubjectIds.has(s.id))
-        : allSubjects;
+      const allSubjects = (subRes.data || []) as SubjectRow[];
+      // Restrict scheduling strictly to subjects allocated to this section.
+      const subjects: SubjectRow[] = allSubjects.filter(s => sectionSubjectIds.has(s.id));
       const faculty: FacultyRow[] = facRes.data || [];
       const rooms: RoomRow[] = roomRes.data || [];
-      const facultySubjects = facultySubjectRes.data || [];
-      const facultyAvailability = facultyAvailabilityRes.data || [];
-      const facultySections: FacultySectionRow[] = (facultySectionRes.data || []) as FacultySectionRow[];
+      const facultyAvailability = (facultyAvailabilityRes.data || []) as FacultyAvailabilityRow[];
 
       if (subjects.length === 0 || faculty.length === 0 || rooms.length === 0) {
         toast({ title: 'Missing data', description: 'Add subjects, faculty and rooms first', variant: 'destructive' });
@@ -116,17 +132,14 @@ const GeneratePage = () => {
       }
 
       // Build maps
-      const facSubMap = buildFacultySubjectMap(facultySubjects as any[]);
-      const facAvailMap = buildFacultyAvailabilityMap(facultyAvailability as any[]);
-      const facSectionMap = buildFacultySectionMap(facultySections);
-      const sectionFacultyIds = facSectionMap[selectedSection] ?? new Set<string>();
+      const facAvailMap = buildFacultyAvailabilityMap(facultyAvailability);
 
       const config = getSchoolConfig();
       const workingDays = config.workingDays;
       const slotDefs = generateSlotsFromConfig(config);
       const conflicts: string[] = [];
 
-      if (sectionFacultyIds.size === 0) {
+      if (Object.keys(sectionSubjectFaculty).length === 0) {
         toast({
           title: 'No faculty assigned to this section',
           description: 'Assign faculty to the selected section first, then generate the timetable.',
@@ -157,7 +170,7 @@ const GeneratePage = () => {
 
       // Load existing entries for OTHER sections
       const { data: existingEntries } = await supabase.from('timetable_entries').select('*').neq('section_id', selectedSection);
-      (existingEntries || []).forEach((e: any) => {
+      ((existingEntries || []) as TimetableEntryRow[]).forEach((e) => {
         const key = `${e.day}-${e.start_time}`;
         const occ = getOcc(key);
         occ.facultyIds.add(e.faculty_id);
@@ -178,9 +191,9 @@ const GeneratePage = () => {
       // Priority: explicit home_room_id > a classroom linked to this section >
       // a classroom linked to this section's branch.
       const currentSection = sections.find(s => s.id === selectedSection);
-      const sectionLinkedRoom = rooms.find(r => r.type === 'classroom' && (r as any).section_id === selectedSection);
+      const sectionLinkedRoom = rooms.find(r => r.type === 'classroom' && r.section_id === selectedSection);
       const branchLinkedRoom = currentSection
-        ? rooms.find(r => r.type === 'classroom' && (r as any).branch_id === currentSection.branch_id && !(r as any).section_id)
+        ? rooms.find(r => r.type === 'classroom' && r.branch_id === currentSection.branch_id && !r.section_id)
         : undefined;
       const homeRoomId =
         currentSection?.home_room_id ||
@@ -197,17 +210,7 @@ const GeneratePage = () => {
       });
 
       const getAssignedFaculty = (subjectIds: string[]) =>
-        sectionSubjectIds.size > 0
-          ? faculty.filter(f =>
-              subjectIds.some(sid => sectionSubjectFaculty[sid]?.has(f.id))
-            )
-          : getEligibleFacultyForSection({
-          faculty,
-          facultySectionMap: facSectionMap,
-          facultySubjectMap: facSubMap,
-          sectionId: selectedSection,
-          subjectIds,
-        });
+        faculty.filter(f => subjectIds.some(sid => sectionSubjectFaculty[sid]?.has(f.id)));
 
       // Helper: check if faculty is available at a slot
       const isFacultyAvailable = (fac: FacultyRow, day: string, startTime: string): boolean => {
@@ -216,6 +219,9 @@ const GeneratePage = () => {
 
       // Helper: try to place an entry
       const tryPlace = (subjectId: string, facultyId: string, day: string, start: string, end: string, roomType: string): boolean => {
+        const subject = subjects.find(s => s.id === subjectId);
+        if (!subject || (subjectScheduledHours[subjectId] || 0) >= subject.hours_per_week) return false;
+
         const key = `${day}-${start}`;
         const occ = getOcc(key);
         if (occ.facultyIds.has(facultyId)) return false;
@@ -290,7 +296,7 @@ const GeneratePage = () => {
         const memberSubjects = group.subjectIds
           .map(sid => subjects.find(s => s.id === sid))
           .filter(Boolean) as SubjectRow[];
-        if (memberSubjects.length < 2) continue;
+        if (memberSubjects.length < 1) continue;
 
         const groupFaculty = group.facultyIds
           .map(fid => faculty.find(f => f.id === fid))
@@ -561,51 +567,7 @@ const GeneratePage = () => {
       }
 
       // ══════════════════════════════════════════════════════
-      // PHASE 5: Fill any remaining empty slots so the timetable
-      // fully covers the working week (handles new days/timings
-      // added in School Settings even if hours_per_week is small).
-      // Iterates every (day, slot); if empty, places any eligible
-      // theory subject+faculty that fits.
-      // ══════════════════════════════════════════════════════
-      for (const day of workingDays) {
-        for (const slot of slotDefs) {
-          // Already filled?
-          if (entries.some(e => e.day === day && e.start_time === slot.start)) continue;
-
-          let filled = false;
-          // Try theory first; relax the "1 per day" rule for fill phase
-          for (const subject of theorySubjects) {
-            if (filled) break;
-            // For fill phase, consider ANY faculty assigned to this section who teaches this subject
-            // (ignore available_days so newly-added working days like Saturday still get filled)
-            const assignedFac = getAssignedFaculty([subject.id]);
-            for (const fac of assignedFac) {
-              // Only check timed availability if it was explicitly set for this day
-              const timed = facAvailMap[fac.id]?.[day];
-              if (timed && timed.size > 0 && !timed.has(slot.start)) continue;
-              const occ = getOcc(`${day}-${slot.start}`);
-              if (occ.facultyIds.has(fac.id)) continue;
-              const suitableRooms = rooms.filter(r => r.type === 'classroom' && !occ.roomIds.has(r.id));
-              const chosenRoom = (homeRoom && !occ.roomIds.has(homeRoom.id)) ? homeRoom : suitableRooms[0];
-              if (!chosenRoom) continue;
-              entries.push({
-                day, start_time: slot.start, end_time: slot.end,
-                subject_id: subject.id, faculty_id: fac.id,
-                room_id: chosenRoom.id, section_id: selectedSection,
-              });
-              occ.facultyIds.add(fac.id);
-              occ.roomIds.add(chosenRoom.id);
-              subjectScheduledHours[subject.id] = (subjectScheduledHours[subject.id] || 0) + 1;
-              subjectDayUsed[subject.id].add(day);
-              filled = true;
-              break;
-            }
-          }
-        }
-      }
-
-      // ══════════════════════════════════════════════════════
-      // PHASE 6: RELAXED PASS — guarantee every subject gets
+      // PHASE 5: RELAXED PASS — guarantee every subject gets
       // its required hours by ignoring soft rules (available_days,
       // available_slots, 1-per-day, morning preference). Only hard
       // rules remain: no faculty/room clash and correct room type.
@@ -623,36 +585,32 @@ const GeneratePage = () => {
             if (placed >= need) break outer;
             // Skip slot already filled for this section
             if (entries.some(e => e.day === day && e.start_time === slot.start)) continue;
-            const occ = getOcc(`${day}-${slot.start}`);
             for (const fac of assignedFac) {
-              if (occ.facultyIds.has(fac.id)) continue;
-              const suitableRooms = rooms.filter(r => r.type === roomType && !occ.roomIds.has(r.id));
-              const chosenRoom = (roomType === 'classroom' && homeRoom && !occ.roomIds.has(homeRoom.id))
-                ? homeRoom
-                : suitableRooms[0];
-              if (!chosenRoom) continue;
-              entries.push({
-                day, start_time: slot.start, end_time: slot.end,
-                subject_id: subject.id, faculty_id: fac.id,
-                room_id: chosenRoom.id, section_id: selectedSection,
-              });
-              occ.facultyIds.add(fac.id);
-              occ.roomIds.add(chosenRoom.id);
-              subjectScheduledHours[subject.id] = (subjectScheduledHours[subject.id] || 0) + 1;
-              subjectDayUsed[subject.id].add(day);
-              placed++;
-              break;
+              if (tryPlace(subject.id, fac.id, day, slot.start, slot.end, roomType)) {
+                placed++;
+                break;
+              }
             }
           }
         }
       }
 
+      // Final safety: never save more rows for a subject than its configured hours/week.
+      const subjectLimits = new Map(subjects.map(subject => [subject.id, subject.hours_per_week]));
+      const savedCounts: Record<string, number> = {};
+      const cappedEntries = entries.filter(entry => {
+        const limit = subjectLimits.get(entry.subject_id);
+        if (!limit) return false;
+        savedCounts[entry.subject_id] = (savedCounts[entry.subject_id] || 0) + 1;
+        return savedCounts[entry.subject_id] <= limit;
+      });
+
       // ════════════════════════════
       // Save to database
       // ════════════════════════════
       await supabase.from('timetable_entries').delete().eq('section_id', selectedSection);
-      if (entries.length > 0) {
-        const { error } = await supabase.from('timetable_entries').insert(entries);
+      if (cappedEntries.length > 0) {
+        const { error } = await supabase.from('timetable_entries').insert(cappedEntries);
         if (error) {
           toast({ title: 'Error saving timetable', description: error.message, variant: 'destructive' });
           setGenerating(false);
@@ -660,16 +618,16 @@ const GeneratePage = () => {
         }
       }
 
-      setResult({ entries: entries.length, conflicts: [] });
+      setResult({ entries: cappedEntries.length, conflicts: [] });
 
       // 🔔 Voice notification on successful generation
       playAlarm();
       setTimeout(() => {
-        speakNotification(`Timetable generated successfully. ${entries.length} classes scheduled.`);
+        speakNotification(`Timetable generated successfully. ${cappedEntries.length} classes scheduled.`);
       }, 1100);
 
-    } catch (err: any) {
-      toast({ title: 'Error', description: err.message, variant: 'destructive' });
+    } catch (err: unknown) {
+      toast({ title: 'Error', description: getErrorMessage(err), variant: 'destructive' });
     }
 
     setGenerating(false);
