@@ -194,18 +194,6 @@ const GeneratePage = () => {
       const getAssignedFaculty = (subjectIds: string[]) =>
         faculty.filter(f => subjectIds.some(sid => sectionSubjectFaculty[sid]?.has(f.id)));
 
-      const pickBestFacultyForSubject = (subjectId: string, day?: string, start?: string) => {
-        const assigned = getAssignedFaculty([subjectId]);
-        if (assigned.length === 0) return null;
-        if (day && start) {
-          const available = assigned.find(f => isFacultyAvailableAtSlot(f, day, start, facAvailMap));
-          if (available) return available;
-        }
-        return assigned
-          .map(f => ({ faculty: f, load: entries.filter(e => e.faculty_id === f.id).length }))
-          .sort((a, b) => a.load - b.load)[0].faculty;
-      };
-
       // Helper: check if faculty is available at a slot
       const isFacultyAvailable = (fac: FacultyRow, day: string, startTime: string): boolean => {
         return isFacultyAvailableAtSlot(fac, day, startTime, facAvailMap);
