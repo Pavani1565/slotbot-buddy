@@ -203,17 +203,19 @@ const GeneratePage = () => {
       });
 
       const getAssignedFaculty = (subjectIds: string[]) =>
-        sectionSubjectIds.size > 0
-          ? faculty.filter(f =>
-              subjectIds.some(sid => sectionSubjectFaculty[sid]?.has(f.id))
-            )
-          : getEligibleFacultyForSection({
-          faculty,
-          facultySectionMap: facSectionMap,
-          facultySubjectMap: facSubMap,
-          sectionId: selectedSection,
-          subjectIds,
-        });
+        faculty.filter(f => subjectIds.some(sid => sectionSubjectFaculty[sid]?.has(f.id)));
+
+      const pickBestFacultyForSubject = (subjectId: string, day?: string, start?: string) => {
+        const assigned = getAssignedFaculty([subjectId]);
+        if (assigned.length === 0) return null;
+        if (day && start) {
+          const available = assigned.find(f => isFacultyAvailableAtSlot(f, day, start, facAvailMap));
+          if (available) return available;
+        }
+        return assigned
+          .map(f => ({ faculty: f, load: entries.filter(e => e.faculty_id === f.id).length }))
+          .sort((a, b) => a.load - b.load)[0].faculty;
+      };
 
       // Helper: check if faculty is available at a slot
       const isFacultyAvailable = (fac: FacultyRow, day: string, startTime: string): boolean => {
@@ -273,6 +275,9 @@ const GeneratePage = () => {
         occ.facultyIds.add(facultyId);
         occ.roomIds.add(chosenRoomId!);
         sectionFacultyDayUsed.add(`${facultyId}-${day}`);
+        if ((subjectScheduledHours[subjectId] || 0) >= (subjects.find(s => s.id === subjectId)?.hours_per_week || Number.MAX_SAFE_INTEGER)) {
+          return true;
+        }
         subjectScheduledHours[subjectId] = (subjectScheduledHours[subjectId] || 0) + 1;
         subjectDayUsed[subjectId].add(day);
         return true;
