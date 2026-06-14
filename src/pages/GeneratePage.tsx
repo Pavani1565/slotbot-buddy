@@ -183,9 +183,7 @@ const GeneratePage = () => {
       const subjectHasFirstSlot: Record<string, boolean> = {};
       // Track which days already have a lab scheduled for THIS section
       const labDayUsed: Set<string> = new Set();
-      // Track which (faculty, day) pairs have already taught this section — prevents
-      // the same teacher coming to the same class for multiple subjects in one day.
-      const sectionFacultyDayUsed: Set<string> = new Set();
+      const slotIndexByStart = new Map(slotDefs.map((slot, index) => [slot.start, index]));
 
       // Look up the section's preferred home classroom.
       // Priority: explicit home_room_id > a classroom linked to this section >
@@ -217,8 +215,26 @@ const GeneratePage = () => {
         return isFacultyAvailableAtSlot(fac, day, startTime, facAvailMap);
       };
 
+      const hasAdjacentSameSubject = (subjectId: string, day: string, start: string) => {
+        const index = slotIndexByStart.get(start);
+        if (index === undefined) return false;
+
+        const adjacentStarts = [slotDefs[index - 1]?.start, slotDefs[index + 1]?.start].filter(Boolean);
+        return entries.some(
+          (entry) => entry.day === day && entry.subject_id === subjectId && adjacentStarts.includes(entry.start_time),
+        );
+      };
+
       // Helper: try to place an entry
-      const tryPlace = (subjectId: string, facultyId: string, day: string, start: string, end: string, roomType: string): boolean => {
+      const tryPlace = (
+        subjectId: string,
+        facultyId: string,
+        day: string,
+        start: string,
+        end: string,
+        roomType: string,
+        options: { allowAdjacentTheory?: boolean } = {},
+      ): boolean => {
         const subject = subjects.find(s => s.id === subjectId);
         if (!subject || (subjectScheduledHours[subjectId] || 0) >= subject.hours_per_week) return false;
 
@@ -226,20 +242,9 @@ const GeneratePage = () => {
         const occ = getOcc(key);
         if (occ.facultyIds.has(facultyId)) return false;
 
-        // ENFORCE: this teacher has not already taught this section today
-        // (so a single faculty doesn't visit the same class for multiple subjects per day)
-        // Exceptions: continuation of the SAME subject (consecutive lab slots),
-        // or a linked theory-lab pair (pre-lab theory by the same lab teacher)
-        const alreadyTaughtToday = sectionFacultyDayUsed.has(`${facultyId}-${day}`);
-        const subj = subjects.find(s => s.id === subjectId);
-        const linkedIds = new Set<string>([subjectId]);
-        if (subj?.linked_subject_id) linkedIds.add(subj.linked_subject_id);
-        // Also include any subject whose linked_subject_id points back to this one
-        subjects.forEach(s => { if (s.linked_subject_id === subjectId) linkedIds.add(s.id); });
-        const continuingLinked = entries.some(
-          e => e.faculty_id === facultyId && e.day === day && linkedIds.has(e.subject_id),
-        );
-        if (alreadyTaughtToday && !continuingLinked) return false;
+        if (subject.type === 'theory' && !options.allowAdjacentTheory && hasAdjacentSameSubject(subjectId, day, start)) {
+          return false;
+        }
 
         // Check section-level: no duplicate subject in same slot
         if (entries.some(e => e.day === day && e.start_time === start)) {
@@ -272,7 +277,6 @@ const GeneratePage = () => {
         });
         occ.facultyIds.add(facultyId);
         occ.roomIds.add(chosenRoomId!);
-        sectionFacultyDayUsed.add(`${facultyId}-${day}`);
         subjectScheduledHours[subjectId] = (subjectScheduledHours[subjectId] || 0) + 1;
         subjectDayUsed[subjectId].add(day);
         return true;
@@ -306,21 +310,27 @@ const GeneratePage = () => {
           continue;
         }
 
-        const totalHours = Math.max(...memberSubjects.map(s => s.hours_per_week));
-        const primarySubject = memberSubjects[0];
+        const getGroupNeed = () => Math.max(
+          ...memberSubjects.map(s => s.hours_per_week - (subjectScheduledHours[s.id] || 0)),
+        );
+        if (getGroupNeed() <= 0) continue;
+        const primarySubject = [...memberSubjects].sort(
+          (a, b) => (b.hours_per_week - (subjectScheduledHours[b.id] || 0)) - (a.hours_per_week - (subjectScheduledHours[a.id] || 0)),
+        )[0];
         const primaryFaculty = groupFaculty[0];
         let scheduled = 0;
 
         for (const day of workingDays) {
+          const totalHours = getGroupNeed();
           if (scheduled >= totalHours) break;
           if (labDayUsed.has(day)) continue;
 
           const validLabSlots = slotDefs
             .map((s, i) => ({ ...s, index: i }))
-            .filter(s => s.index > 0 && s.index < lastSlotIndex);
+            .filter(s => s.index > 0);
 
           const remaining = totalHours - scheduled;
-          const blockLen = config.continuousLab ? remaining : 1;
+          const blockLen = config.continuousLab ? Math.min(remaining, validLabSlots.length) : 1;
 
           let placed = false;
           for (let startIdx = 0; startIdx <= validLabSlots.length - blockLen && !placed; startIdx++) {
@@ -357,9 +367,10 @@ const GeneratePage = () => {
               // mark all member subjects as scheduled for this day (so theory rules etc. respect it)
               memberSubjects.forEach(ms => {
                 subjectDayUsed[ms.id].add(day);
-                subjectScheduledHours[ms.id] = (subjectScheduledHours[ms.id] || 0) + 1;
+                if ((subjectScheduledHours[ms.id] || 0) < ms.hours_per_week) {
+                  subjectScheduledHours[ms.id] = (subjectScheduledHours[ms.id] || 0) + 1;
+                }
               });
-              sectionFacultyDayUsed.add(`${primaryFaculty.id}-${day}`);
             }
             labDayUsed.add(day);
             scheduled += blockLen;
@@ -367,8 +378,9 @@ const GeneratePage = () => {
           }
         }
 
-        if (scheduled < totalHours) {
-          conflicts.push(`Combined lab "${group.name}": only scheduled ${scheduled}/${totalHours} hrs — no slot where all faculty were free together`);
+        const remainingAfterGroup = getGroupNeed();
+        if (remainingAfterGroup > 0) {
+          conflicts.push(`Combined lab "${group.name}": still needs ${remainingAfterGroup} hr(s) — no slot where all faculty were free together`);
         }
       }
 
@@ -413,18 +425,19 @@ const GeneratePage = () => {
           if (labDayUsed.has(day)) continue;
 
           const daySlots = slotDefs.map((s, i) => ({ ...s, index: i }));
-          // Labs should not be in first period or last period
-          const validLabSlots = daySlots.filter(s => s.index > 0 && s.index < lastSlotIndex);
+          // Labs avoid first period, but may use the last period to complete required weekly hours.
+          const validLabSlots = daySlots.filter(s => s.index > 0);
 
           let placedThisDay = false;
 
           if (isContinuous) {
             const remaining = labHours - (subjectScheduledHours[labSub.id] || 0);
+            const blockLen = Math.min(remaining, validLabSlots.length);
             // Try each eligible faculty until one works
             for (const fac of assignedFacList) {
               if (placedThisDay) break;
-              for (let startIdx = 0; startIdx <= validLabSlots.length - remaining; startIdx++) {
-                const labSlotGroup = validLabSlots.slice(startIdx, startIdx + remaining);
+              for (let startIdx = 0; startIdx <= validLabSlots.length - blockLen; startIdx++) {
+                const labSlotGroup = validLabSlots.slice(startIdx, startIdx + blockLen);
                 const theorySlotIndex = labSlotGroup[0].index - 1;
 
                 const allLabFree = labSlotGroup.every(s => {
@@ -573,26 +586,37 @@ const GeneratePage = () => {
       // rules remain: no faculty/room clash and correct room type.
       // ══════════════════════════════════════════════════════
       for (const subject of subjects) {
-        const need = subject.hours_per_week - (subjectScheduledHours[subject.id] || 0);
-        if (need <= 0) continue;
         const assignedFac = getAssignedFaculty([subject.id]);
         if (assignedFac.length === 0) continue;
         const roomType = subject.type === 'lab' ? 'lab' : 'classroom';
 
-        let placed = 0;
-        outer: for (const day of workingDays) {
-          for (const slot of slotDefs) {
-            if (placed >= need) break outer;
-            // Skip slot already filled for this section
-            if (entries.some(e => e.day === day && e.start_time === slot.start)) continue;
+        const placeMissingHours = (allowSameDayTheory: boolean, allowAdjacentTheory: boolean) => {
+          let placed = 0;
+          const candidateSlots = allSlots
+            .filter(({ day, start }) => !entries.some(e => e.day === day && e.start_time === start))
+            .sort((a, b) => {
+              const aDayUsed = subjectDayUsed[subject.id]?.has(a.day) ? 1 : 0;
+              const bDayUsed = subjectDayUsed[subject.id]?.has(b.day) ? 1 : 0;
+              if (aDayUsed !== bDayUsed) return aDayUsed - bDayUsed;
+              return a.index - b.index;
+            });
+
+          for (const { day, start, end } of candidateSlots) {
+            if ((subjectScheduledHours[subject.id] || 0) >= subject.hours_per_week) break;
+            if (subject.type === 'theory' && !allowSameDayTheory && subjectDayUsed[subject.id]?.has(day)) continue;
             for (const fac of assignedFac) {
-              if (tryPlace(subject.id, fac.id, day, slot.start, slot.end, roomType)) {
+              if (tryPlace(subject.id, fac.id, day, start, end, roomType, { allowAdjacentTheory })) {
                 placed++;
                 break;
               }
             }
           }
-        }
+          return placed;
+        };
+
+        placeMissingHours(false, false);
+        if ((subjectScheduledHours[subject.id] || 0) < subject.hours_per_week) placeMissingHours(true, false);
+        if ((subjectScheduledHours[subject.id] || 0) < subject.hours_per_week) placeMissingHours(true, true);
       }
 
       // Final safety: never save more rows for a subject than its configured hours/week.
@@ -692,9 +716,9 @@ const GeneratePage = () => {
               <li>✓ Each subject guaranteed at least one first-period class</li>
               <li>✓ Theory subjects prefer morning slots; last period filled only if needed</li>
               <li>✓ Games/Sports always scheduled in the last period</li>
-              <li>✓ Lab sessions get pre-lab theory in the immediately preceding slot</li>
-              <li>✓ Only one lab subject per day per section</li>
-              <li>✓ A teacher visits a section for at most one subject per day (linked pre-lab + lab counts as one)</li>
+              <li>✓ Lab sessions get continuous slots and can use the last period when needed</li>
+              <li>✓ Missing weekly hours are filled before soft preferences are applied</li>
+              <li>✓ Theory subjects are spread across days before any same-day fallback</li>
               <li>✓ Section's home classroom used for theory; nearby rooms preferred otherwise</li>
               <li>✓ Multi-teacher labs supported (any eligible faculty placed)</li>
               <li>✓ Faculty time-slot availability respected</li>
