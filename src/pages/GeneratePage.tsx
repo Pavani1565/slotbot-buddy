@@ -289,23 +289,8 @@ const GeneratePage = () => {
         }
 
         // Pick room: prefer the section's home classroom for theory; else nearest free
-        let chosenRoomId: string | null = null;
-        if (roomType === 'classroom' && homeRoom && !occ.roomIds.has(homeRoom.id)) {
-          chosenRoomId = homeRoom.id;
-        } else {
-          const suitableRooms = rooms.filter(r => r.type === roomType && !occ.roomIds.has(r.id));
-          if (suitableRooms.length === 0) return false;
-          // Prefer rooms in the same building as the home room (proximity)
-          if (homeRoom) {
-            suitableRooms.sort((a, b) => {
-              const aSame = a.building === homeRoom.building ? 0 : 1;
-              const bSame = b.building === homeRoom.building ? 0 : 1;
-              if (aSame !== bSame) return aSame - bSame;
-              return Math.abs(a.floor - homeRoom.floor) - Math.abs(b.floor - homeRoom.floor);
-            });
-          }
-          chosenRoomId = suitableRooms[0].id;
-        }
+        const chosenRoomId = chooseRoom(roomType, day, start);
+        if (!chosenRoomId) return false;
 
         entries.push({
           day, start_time: start, end_time: end,
