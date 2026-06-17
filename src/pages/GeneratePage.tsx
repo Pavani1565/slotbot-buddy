@@ -642,6 +642,118 @@ const GeneratePage = () => {
         if ((subjectScheduledHours[subject.id] || 0) < subject.hours_per_week) placeMissingHours(false, true);
       }
 
+      // Final theory rebalance: keep labs fixed, then solve all theory hours together.
+      // This prevents early subjects from taking too many good slots and leaving later
+      // subjects short, while still enforcing one theory subject per day.
+      const repackTheorySubjects = (respectAvailability: boolean) => {
+        const theoryIds = new Set(theorySubjects.map(subject => subject.id));
+        const fixedEntries = entries.filter(entry => !theoryIds.has(entry.subject_id));
+        const localEntries: EntryData[] = [...fixedEntries];
+        const localOccupied: Record<string, { facultyIds: Set<string>; roomIds: Set<string> }> = {};
+        const getLocalOcc = (key: string) => {
+          if (!localOccupied[key]) localOccupied[key] = { facultyIds: new Set(), roomIds: new Set() };
+          return localOccupied[key];
+        };
+        [...otherSectionEntries, ...fixedEntries].forEach(entry => {
+          const occ = getLocalOcc(`${entry.day}-${entry.start_time}`);
+          occ.facultyIds.add(entry.faculty_id);
+          occ.roomIds.add(entry.room_id);
+        });
+
+        const localScheduledHours = new Map(theorySubjects.map(subject => [subject.id, 0]));
+        const localSubjectDays = new Map(theorySubjects.map(subject => [subject.id, new Set<string>()]));
+        const classroomRooms = rooms.filter(room => room.type === 'classroom');
+        const chooseLocalRoom = (day: string, start: string) => {
+          const occ = getLocalOcc(`${day}-${start}`);
+          if (homeRoom && !occ.roomIds.has(homeRoom.id)) return homeRoom.id;
+          return classroomRooms.find(room => !occ.roomIds.has(room.id))?.id || null;
+        };
+        const sectionSlotTaken = (day: string, start: string) =>
+          localEntries.some(entry => entry.day === day && entry.start_time === start);
+        const remainingFor = (subject: SubjectRow) => subject.hours_per_week - (localScheduledHours.get(subject.id) || 0);
+        const candidatesFor = (subject: SubjectRow) => {
+          const assignedFac = getAssignedFaculty([subject.id]);
+          const usedDays = localSubjectDays.get(subject.id) || new Set<string>();
+          const candidates: EntryData[] = [];
+          for (const slot of allSlots) {
+            if (usedDays.has(slot.day)) continue;
+            if (sectionSlotTaken(slot.day, slot.start)) continue;
+            const roomId = chooseLocalRoom(slot.day, slot.start);
+            if (!roomId) continue;
+            for (const fac of assignedFac) {
+              if (respectAvailability && !isFacultyAvailable(fac, slot.day, slot.start)) continue;
+              const occ = getLocalOcc(`${slot.day}-${slot.start}`);
+              if (occ.facultyIds.has(fac.id)) continue;
+              candidates.push({
+                day: slot.day,
+                start_time: slot.start,
+                end_time: slot.end,
+                subject_id: subject.id,
+                faculty_id: fac.id,
+                room_id: roomId,
+                section_id: selectedSection,
+              });
+            }
+          }
+          return candidates.sort((a, b) => {
+            const aIndex = slotIndexByStart.get(a.start_time) ?? 0;
+            const bIndex = slotIndexByStart.get(b.start_time) ?? 0;
+            const aBucket = aIndex === lastSlotIndex ? 2 : (aIndex < morningEndIndex ? 0 : 1);
+            const bBucket = bIndex === lastSlotIndex ? 2 : (bIndex < morningEndIndex ? 0 : 1);
+            if (aBucket !== bBucket) return aBucket - bBucket;
+            return workingDays.indexOf(a.day) - workingDays.indexOf(b.day) || aIndex - bIndex;
+          });
+        };
+
+        const placeNext = (): boolean => {
+          const pending = theorySubjects
+            .filter(subject => remainingFor(subject) > 0)
+            .map(subject => ({ subject, candidates: candidatesFor(subject) }))
+            .sort((a, b) => a.candidates.length - b.candidates.length || remainingFor(b.subject) - remainingFor(a.subject));
+          if (pending.length === 0) return true;
+          const { subject, candidates } = pending[0];
+          if (candidates.length < 1) return false;
+
+          for (const candidate of candidates) {
+            const key = `${candidate.day}-${candidate.start_time}`;
+            const occ = getLocalOcc(key);
+            localEntries.push(candidate);
+            occ.facultyIds.add(candidate.faculty_id);
+            occ.roomIds.add(candidate.room_id);
+            localScheduledHours.set(subject.id, (localScheduledHours.get(subject.id) || 0) + 1);
+            localSubjectDays.get(subject.id)?.add(candidate.day);
+
+            if (placeNext()) return true;
+
+            localEntries.pop();
+            occ.facultyIds.delete(candidate.faculty_id);
+            occ.roomIds.delete(candidate.room_id);
+            localScheduledHours.set(subject.id, (localScheduledHours.get(subject.id) || 1) - 1);
+            localSubjectDays.get(subject.id)?.delete(candidate.day);
+          }
+          return false;
+        };
+
+        if (!placeNext()) return false;
+
+        entries.splice(0, entries.length, ...localEntries);
+        theorySubjects.forEach(subject => {
+          subjectScheduledHours[subject.id] = 0;
+          subjectDayUsed[subject.id] = new Set();
+          subjectHasFirstSlot[subject.id] = false;
+        });
+        localEntries.forEach(entry => {
+          if (!theoryIds.has(entry.subject_id)) return;
+          subjectScheduledHours[entry.subject_id] = (subjectScheduledHours[entry.subject_id] || 0) + 1;
+          subjectDayUsed[entry.subject_id].add(entry.day);
+          if (entry.start_time === slotDefs[firstSlotIndex].start) subjectHasFirstSlot[entry.subject_id] = true;
+        });
+        rebuildOccupied();
+        return true;
+      };
+
+      repackTheorySubjects(true) || repackTheorySubjects(false);
+
       // Final safety: never save more rows for a subject than its configured hours/week.
       const subjectLimits = new Map(subjects.map(subject => [subject.id, subject.hours_per_week]));
       const savedCounts: Record<string, number> = {};
