@@ -752,7 +752,9 @@ const GeneratePage = () => {
         return true;
       };
 
-      repackTheorySubjects(true) || repackTheorySubjects(false);
+      if (!repackTheorySubjects(true)) {
+        repackTheorySubjects(false);
+      }
 
       // Final safety: never save more rows for a subject than its configured hours/week.
       const subjectLimits = new Map(subjects.map(subject => [subject.id, subject.hours_per_week]));
