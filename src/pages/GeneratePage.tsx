@@ -170,7 +170,8 @@ const GeneratePage = () => {
 
       // Load existing entries for OTHER sections
       const { data: existingEntries } = await supabase.from('timetable_entries').select('*').neq('section_id', selectedSection);
-      ((existingEntries || []) as TimetableEntryRow[]).forEach((e) => {
+      const otherSectionEntries = (existingEntries || []) as TimetableEntryRow[];
+      otherSectionEntries.forEach((e) => {
         const key = `${e.day}-${e.start_time}`;
         const occ = getOcc(key);
         occ.facultyIds.add(e.faculty_id);
@@ -209,6 +210,37 @@ const GeneratePage = () => {
 
       const getAssignedFaculty = (subjectIds: string[]) =>
         faculty.filter(f => subjectIds.some(sid => sectionSubjectFaculty[sid]?.has(f.id)));
+
+      const rebuildOccupied = () => {
+        Object.keys(occupied).forEach(key => delete occupied[key]);
+        otherSectionEntries.forEach((entry) => {
+          const occ = getOcc(`${entry.day}-${entry.start_time}`);
+          occ.facultyIds.add(entry.faculty_id);
+          occ.roomIds.add(entry.room_id);
+        });
+        entries.forEach((entry) => {
+          const occ = getOcc(`${entry.day}-${entry.start_time}`);
+          occ.facultyIds.add(entry.faculty_id);
+          occ.roomIds.add(entry.room_id);
+        });
+      };
+
+      const chooseRoom = (roomType: string, day: string, start: string) => {
+        const occ = getOcc(`${day}-${start}`);
+        if (roomType === 'classroom' && homeRoom && !occ.roomIds.has(homeRoom.id)) {
+          return homeRoom.id;
+        }
+        const suitableRooms = rooms.filter(r => r.type === roomType && !occ.roomIds.has(r.id));
+        if (homeRoom) {
+          suitableRooms.sort((a, b) => {
+            const aSame = a.building === homeRoom.building ? 0 : 1;
+            const bSame = b.building === homeRoom.building ? 0 : 1;
+            if (aSame !== bSame) return aSame - bSame;
+            return Math.abs(a.floor - homeRoom.floor) - Math.abs(b.floor - homeRoom.floor);
+          });
+        }
+        return suitableRooms[0]?.id || null;
+      };
 
       // Helper: check if faculty is available at a slot
       const isFacultyAvailable = (fac: FacultyRow, day: string, startTime: string): boolean => {
