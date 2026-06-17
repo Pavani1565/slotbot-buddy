@@ -233,7 +233,7 @@ const GeneratePage = () => {
         start: string,
         end: string,
         roomType: string,
-        options: { allowAdjacentTheory?: boolean } = {},
+        options: { allowAdjacentTheory?: boolean; allowSameDayTheory?: boolean } = {},
       ): boolean => {
         const subject = subjects.find(s => s.id === subjectId);
         if (!subject || (subjectScheduledHours[subjectId] || 0) >= subject.hours_per_week) return false;
@@ -241,6 +241,11 @@ const GeneratePage = () => {
         const key = `${day}-${start}`;
         const occ = getOcc(key);
         if (occ.facultyIds.has(facultyId)) return false;
+
+        // HARD RULE: a theory subject must never repeat on the same day for this section.
+        if (subject.type === 'theory' && !options.allowSameDayTheory && subjectDayUsed[subjectId]?.has(day)) {
+          return false;
+        }
 
         if (subject.type === 'theory' && !options.allowAdjacentTheory && hasAdjacentSameSubject(subjectId, day, start)) {
           return false;
@@ -614,9 +619,10 @@ const GeneratePage = () => {
           return placed;
         };
 
+        // Strict: never allow a theory subject to repeat in the same day, even in relaxed pass.
+        // Only relax the adjacency rule as a last resort.
         placeMissingHours(false, false);
-        if ((subjectScheduledHours[subject.id] || 0) < subject.hours_per_week) placeMissingHours(true, false);
-        if ((subjectScheduledHours[subject.id] || 0) < subject.hours_per_week) placeMissingHours(true, true);
+        if ((subjectScheduledHours[subject.id] || 0) < subject.hours_per_week) placeMissingHours(false, true);
       }
 
       // Final safety: never save more rows for a subject than its configured hours/week.
