@@ -741,6 +741,41 @@ const GeneratePage = () => {
         repackTheorySubjects(false);
       }
 
+      // ══════════════════════════════════════════════════════
+      // FINAL GUARANTEED FILL — for any theory subject still
+      // short of its weekly hours, place it in any remaining
+      // empty slot. Last resort: allow same-day repeat.
+      // ══════════════════════════════════════════════════════
+      const fillRemainingTheoryHours = (allowSameDay: boolean) => {
+        for (const subject of theorySubjects) {
+          const assignedFac = getAssignedFaculty([subject.id]);
+          if (assignedFac.length === 0) continue;
+          while ((subjectScheduledHours[subject.id] || 0) < subject.hours_per_week) {
+            const emptySlots = allSlots.filter(({ day, start }) =>
+              !entries.some(e => e.day === day && e.start_time === start)
+            );
+            if (emptySlots.length === 0) return;
+            let placed = false;
+            for (const { day, start, end } of emptySlots) {
+              if (!allowSameDay && subjectDayUsed[subject.id]?.has(day)) continue;
+              for (const fac of assignedFac) {
+                if (tryPlace(subject.id, fac.id, day, start, end, 'classroom', {
+                  allowAdjacentTheory: true,
+                  allowSameDayTheory: allowSameDay,
+                })) {
+                  placed = true;
+                  break;
+                }
+              }
+              if (placed) break;
+            }
+            if (!placed) break;
+          }
+        }
+      };
+      fillRemainingTheoryHours(false);
+      fillRemainingTheoryHours(true);
+
       // Final safety: never save more rows for a subject than its configured hours/week.
       const subjectLimits = new Map(subjects.map(subject => [subject.id, subject.hours_per_week]));
       const savedCounts: Record<string, number> = {};
