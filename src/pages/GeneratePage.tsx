@@ -642,9 +642,8 @@ const GeneratePage = () => {
         if ((subjectScheduledHours[subject.id] || 0) < subject.hours_per_week) placeMissingHours(false, true);
       }
 
-      // Final theory rebalance: keep labs fixed, then solve all theory hours together.
-      // This prevents early subjects from taking too many good slots and leaving later
-      // subjects short, while still enforcing one theory subject per day.
+      // Final theory rebalance: keep labs fixed, then fill every theory hour once per day.
+      // This prevents early subjects from taking too many good slots and leaving later subjects short.
       const repackTheorySubjects = (respectAvailability: boolean) => {
         const theoryIds = new Set(theorySubjects.map(subject => subject.id));
         const fixedEntries = entries.filter(entry => !theoryIds.has(entry.subject_id));
@@ -705,36 +704,22 @@ const GeneratePage = () => {
           });
         };
 
-        const placeNext = (): boolean => {
+        while (theorySubjects.some(subject => remainingFor(subject) > 0)) {
           const pending = theorySubjects
             .filter(subject => remainingFor(subject) > 0)
             .map(subject => ({ subject, candidates: candidatesFor(subject) }))
             .sort((a, b) => a.candidates.length - b.candidates.length || remainingFor(b.subject) - remainingFor(a.subject));
-          if (pending.length === 0) return true;
-          const { subject, candidates } = pending[0];
-          if (candidates.length < 1) return false;
+          const next = pending[0];
+          if (!next || next.candidates.length < 1) return false;
 
-          for (const candidate of candidates) {
-            const key = `${candidate.day}-${candidate.start_time}`;
-            const occ = getLocalOcc(key);
-            localEntries.push(candidate);
-            occ.facultyIds.add(candidate.faculty_id);
-            occ.roomIds.add(candidate.room_id);
-            localScheduledHours.set(subject.id, (localScheduledHours.get(subject.id) || 0) + 1);
-            localSubjectDays.get(subject.id)?.add(candidate.day);
-
-            if (placeNext()) return true;
-
-            localEntries.pop();
-            occ.facultyIds.delete(candidate.faculty_id);
-            occ.roomIds.delete(candidate.room_id);
-            localScheduledHours.set(subject.id, (localScheduledHours.get(subject.id) || 1) - 1);
-            localSubjectDays.get(subject.id)?.delete(candidate.day);
-          }
-          return false;
-        };
-
-        if (!placeNext()) return false;
+          const candidate = next.candidates[0];
+          const occ = getLocalOcc(`${candidate.day}-${candidate.start_time}`);
+          localEntries.push(candidate);
+          occ.facultyIds.add(candidate.faculty_id);
+          occ.roomIds.add(candidate.room_id);
+          localScheduledHours.set(next.subject.id, (localScheduledHours.get(next.subject.id) || 0) + 1);
+          localSubjectDays.get(next.subject.id)?.add(candidate.day);
+        }
 
         entries.splice(0, entries.length, ...localEntries);
         theorySubjects.forEach(subject => {
