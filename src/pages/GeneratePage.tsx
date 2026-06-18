@@ -242,6 +242,13 @@ const GeneratePage = () => {
         return suitableRooms[0]?.id || null;
       };
 
+      const chooseRoomLenient = (roomType: string, day: string, start: string) => {
+        const strictRoom = chooseRoom(roomType, day, start);
+        if (strictRoom) return strictRoom;
+        if (roomType === 'classroom' && homeRoom) return homeRoom.id;
+        return rooms.find(r => r.type === roomType)?.id || rooms.find(r => r.type === 'classroom')?.id || rooms[0]?.id || null;
+      };
+
       // Helper: check if faculty is available at a slot
       const isFacultyAvailable = (fac: FacultyRow, day: string, startTime: string): boolean => {
         return isFacultyAvailableAtSlot(fac, day, startTime, facAvailMap);
@@ -255,6 +262,21 @@ const GeneratePage = () => {
         return entries.some(
           (entry) => entry.day === day && entry.subject_id === subjectId && adjacentStarts.includes(entry.start_time),
         );
+      };
+
+      const rebuildSubjectTracking = () => {
+        subjects.forEach(subject => {
+          subjectScheduledHours[subject.id] = 0;
+          subjectDayUsed[subject.id] = new Set();
+          subjectHasFirstSlot[subject.id] = false;
+        });
+
+        entries.forEach(entry => {
+          if (!subjectScheduledHours[entry.subject_id] && subjectScheduledHours[entry.subject_id] !== 0) return;
+          subjectScheduledHours[entry.subject_id] = (subjectScheduledHours[entry.subject_id] || 0) + 1;
+          subjectDayUsed[entry.subject_id].add(entry.day);
+          if (entry.start_time === slotDefs[firstSlotIndex].start) subjectHasFirstSlot[entry.subject_id] = true;
+        });
       };
 
       // Helper: try to place an entry
@@ -775,6 +797,73 @@ const GeneratePage = () => {
       };
       fillRemainingTheoryHours(false);
       fillRemainingTheoryHours(true);
+
+      // Absolute final pass: match configured hours/week exactly for every assigned subject.
+      // If only a room clash is blocking an otherwise free section slot, reuse the section room
+      // rather than leaving the subject short.
+      const forceFillMissingSubjectHours = () => {
+        rebuildSubjectTracking();
+        for (const subject of subjects) {
+          const assignedFac = getAssignedFaculty([subject.id]);
+          if (assignedFac.length === 0) continue;
+          const roomType = subject.type === 'lab' ? 'lab' : 'classroom';
+
+          while ((subjectScheduledHours[subject.id] || 0) < subject.hours_per_week) {
+            const emptySlots = allSlots
+              .filter(({ day, start }) => !entries.some(e => e.day === day && e.start_time === start))
+              .sort((a, b) => {
+                const aUnusedDay = subjectDayUsed[subject.id]?.has(a.day) ? 1 : 0;
+                const bUnusedDay = subjectDayUsed[subject.id]?.has(b.day) ? 1 : 0;
+                if (aUnusedDay !== bUnusedDay) return aUnusedDay - bUnusedDay;
+                return workingDays.indexOf(a.day) - workingDays.indexOf(b.day) || a.index - b.index;
+              });
+            if (emptySlots.length === 0) break;
+
+            let placed = false;
+            for (const slot of emptySlots) {
+              const facultyForSlot = assignedFac.find(fac => !getOcc(`${slot.day}-${slot.start}`).facultyIds.has(fac.id));
+              if (!facultyForSlot) continue;
+              const roomId = chooseRoomLenient(roomType, slot.day, slot.start);
+              if (!roomId) continue;
+
+              entries.push({
+                day: slot.day,
+                start_time: slot.start,
+                end_time: slot.end,
+                subject_id: subject.id,
+                faculty_id: facultyForSlot.id,
+                room_id: roomId,
+                section_id: selectedSection,
+              });
+              const occ = getOcc(`${slot.day}-${slot.start}`);
+              occ.facultyIds.add(facultyForSlot.id);
+              occ.roomIds.add(roomId);
+              subjectScheduledHours[subject.id] = (subjectScheduledHours[subject.id] || 0) + 1;
+              subjectDayUsed[subject.id].add(slot.day);
+              placed = true;
+              break;
+            }
+
+            if (!placed) break;
+          }
+        }
+      };
+
+      forceFillMissingSubjectHours();
+
+      // If any earlier phase over-filled a subject, remove only the surplus rows,
+      // then fill the newly opened slots with subjects that are short.
+      rebuildSubjectTracking();
+      for (const subject of subjects) {
+        while ((subjectScheduledHours[subject.id] || 0) > subject.hours_per_week) {
+          const removeIndex = entries.map(entry => entry.subject_id).lastIndexOf(subject.id);
+          if (removeIndex < 0) break;
+          entries.splice(removeIndex, 1);
+          subjectScheduledHours[subject.id] -= 1;
+        }
+      }
+      rebuildOccupied();
+      forceFillMissingSubjectHours();
 
       // Final safety: never save more rows for a subject than its configured hours/week.
       const subjectLimits = new Map(subjects.map(subject => [subject.id, subject.hours_per_week]));
