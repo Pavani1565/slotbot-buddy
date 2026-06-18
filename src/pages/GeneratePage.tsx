@@ -242,6 +242,13 @@ const GeneratePage = () => {
         return suitableRooms[0]?.id || null;
       };
 
+      const chooseRoomLenient = (roomType: string, day: string, start: string) => {
+        const strictRoom = chooseRoom(roomType, day, start);
+        if (strictRoom) return strictRoom;
+        if (roomType === 'classroom' && homeRoom) return homeRoom.id;
+        return rooms.find(r => r.type === roomType)?.id || rooms.find(r => r.type === 'classroom')?.id || rooms[0]?.id || null;
+      };
+
       // Helper: check if faculty is available at a slot
       const isFacultyAvailable = (fac: FacultyRow, day: string, startTime: string): boolean => {
         return isFacultyAvailableAtSlot(fac, day, startTime, facAvailMap);
@@ -255,6 +262,21 @@ const GeneratePage = () => {
         return entries.some(
           (entry) => entry.day === day && entry.subject_id === subjectId && adjacentStarts.includes(entry.start_time),
         );
+      };
+
+      const rebuildSubjectTracking = () => {
+        subjects.forEach(subject => {
+          subjectScheduledHours[subject.id] = 0;
+          subjectDayUsed[subject.id] = new Set();
+          subjectHasFirstSlot[subject.id] = false;
+        });
+
+        entries.forEach(entry => {
+          if (!subjectScheduledHours[entry.subject_id] && subjectScheduledHours[entry.subject_id] !== 0) return;
+          subjectScheduledHours[entry.subject_id] = (subjectScheduledHours[entry.subject_id] || 0) + 1;
+          subjectDayUsed[entry.subject_id].add(entry.day);
+          if (entry.start_time === slotDefs[firstSlotIndex].start) subjectHasFirstSlot[entry.subject_id] = true;
+        });
       };
 
       // Helper: try to place an entry
