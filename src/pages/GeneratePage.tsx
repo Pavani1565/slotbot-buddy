@@ -798,6 +798,55 @@ const GeneratePage = () => {
       fillRemainingTheoryHours(false);
       fillRemainingTheoryHours(true);
 
+      // Absolute final pass: match configured hours/week exactly for every assigned subject.
+      // If only a room clash is blocking an otherwise free section slot, reuse the section room
+      // rather than leaving the subject short.
+      rebuildSubjectTracking();
+      for (const subject of subjects) {
+        const assignedFac = getAssignedFaculty([subject.id]);
+        if (assignedFac.length === 0) continue;
+        const roomType = subject.type === 'lab' ? 'lab' : 'classroom';
+
+        while ((subjectScheduledHours[subject.id] || 0) < subject.hours_per_week) {
+          const emptySlots = allSlots
+            .filter(({ day, start }) => !entries.some(e => e.day === day && e.start_time === start))
+            .sort((a, b) => {
+              const aUnusedDay = subjectDayUsed[subject.id]?.has(a.day) ? 1 : 0;
+              const bUnusedDay = subjectDayUsed[subject.id]?.has(b.day) ? 1 : 0;
+              if (aUnusedDay !== bUnusedDay) return aUnusedDay - bUnusedDay;
+              return workingDays.indexOf(a.day) - workingDays.indexOf(b.day) || a.index - b.index;
+            });
+          if (emptySlots.length === 0) break;
+
+          let placed = false;
+          for (const slot of emptySlots) {
+            const facultyForSlot = assignedFac.find(fac => !getOcc(`${slot.day}-${slot.start}`).facultyIds.has(fac.id));
+            if (!facultyForSlot) continue;
+            const roomId = chooseRoomLenient(roomType, slot.day, slot.start);
+            if (!roomId) continue;
+
+            entries.push({
+              day: slot.day,
+              start_time: slot.start,
+              end_time: slot.end,
+              subject_id: subject.id,
+              faculty_id: facultyForSlot.id,
+              room_id: roomId,
+              section_id: selectedSection,
+            });
+            const occ = getOcc(`${slot.day}-${slot.start}`);
+            occ.facultyIds.add(facultyForSlot.id);
+            occ.roomIds.add(roomId);
+            subjectScheduledHours[subject.id] = (subjectScheduledHours[subject.id] || 0) + 1;
+            subjectDayUsed[subject.id].add(slot.day);
+            placed = true;
+            break;
+          }
+
+          if (!placed) break;
+        }
+      }
+
       // Final safety: never save more rows for a subject than its configured hours/week.
       const subjectLimits = new Map(subjects.map(subject => [subject.id, subject.hours_per_week]));
       const savedCounts: Record<string, number> = {};
