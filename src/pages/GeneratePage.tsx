@@ -409,17 +409,15 @@ const GeneratePage = () => {
             });
             if (!allOk) continue;
 
+            const violatesEdgeSlot = block.some(s =>
+              (s.index === firstSlotIndex && subjectHasFirstSlot[primarySubject.id]) ||
+              (s.index === lastSlotIndex && subjectHasLastSlot[primarySubject.id])
+            );
+            if (violatesEdgeSlot) continue;
+
             // Place one entry per slot using primary subject/faculty,
             // but mark every other group faculty as occupied at that slot.
             for (const s of block) {
-                if (s.index === firstSlotIndex && subjectHasFirstSlot[primarySubject.id]) {
-                  placed = false;
-                  break;
-                }
-                if (s.index === lastSlotIndex && subjectHasLastSlot[primarySubject.id]) {
-                  placed = false;
-                  break;
-                }
               const occBefore = getOcc(`${day}-${s.start}`);
               const labRoom = rooms.find(r => r.type === 'lab' && !occBefore.roomIds.has(r.id))!;
               entries.push({
@@ -439,11 +437,9 @@ const GeneratePage = () => {
                   subjectScheduledHours[ms.id] = (subjectScheduledHours[ms.id] || 0) + 1;
                 }
               });
-                if (s.index === firstSlotIndex) subjectHasFirstSlot[primarySubject.id] = true;
-                if (s.index === lastSlotIndex) subjectHasLastSlot[primarySubject.id] = true;
+              if (s.index === firstSlotIndex) subjectHasFirstSlot[primarySubject.id] = true;
+              if (s.index === lastSlotIndex) subjectHasLastSlot[primarySubject.id] = true;
             }
-              rebuildSubjectTracking();
-              if (!placed) continue;
             labDayUsed.add(day);
             scheduled += blockLen;
             placed = true;
