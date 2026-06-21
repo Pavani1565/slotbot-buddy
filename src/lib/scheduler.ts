@@ -95,10 +95,25 @@ export function generateTimetable(): { entries: TimetableEntry[]; conflicts: str
     }
   }
 
+  // Find the latest time slot for each day (last period)
+  const lastSlotByDay: Record<string, string> = {};
+  for (const slot of slots) {
+    if (!lastSlotByDay[slot.day] || slot.startTime > lastSlotByDay[slot.day]) {
+      lastSlotByDay[slot.day] = slot.startTime;
+    }
+  }
+
+  // Track which subjects have already taken a last-period slot
+  const subjectsGotLastSlot = new Set<string>();
+
   // Helper to attempt scheduling a subject in a specific slot
   const trySchedule = (subject: typeof subjects[0], chosenFaculty: typeof faculty[0], slot: typeof slots[0], suitableRooms: Room[]): boolean => {
     const occ = getOccupied(slot.id);
     if (occ.facultyIds.has(chosenFaculty.id)) return false;
+
+    // No subject should be repeated in the last period across multiple days
+    const isLastSlot = lastSlotByDay[slot.day] === slot.startTime;
+    if (isLastSlot && subjectsGotLastSlot.has(subject.id)) return false;
 
     const freeRoom = pickBestRoom(suitableRooms, occ.roomIds, facultyLastRoom[chosenFaculty.id] || null, rooms);
     if (!freeRoom) return false;
@@ -118,6 +133,7 @@ export function generateTimetable(): { entries: TimetableEntry[]; conflicts: str
     occ.roomIds.add(freeRoom.id);
     facultyLastRoom[chosenFaculty.id] = freeRoom.id;
     subjectDayUsed[subject.id].add(slot.day);
+    if (isLastSlot) subjectsGotLastSlot.add(subject.id);
     return true;
   };
 
