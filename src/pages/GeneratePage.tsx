@@ -855,6 +855,8 @@ const GeneratePage = () => {
             for (const slot of emptySlots) {
               const facultyForSlot = assignedFac.find(fac => !getOcc(`${slot.day}-${slot.start}`).facultyIds.has(fac.id));
               if (!facultyForSlot) continue;
+              if (slot.index === firstSlotIndex && subjectHasFirstSlot[subject.id]) continue;
+              if (slot.index === lastSlotIndex && subjectHasLastSlot[subject.id]) continue;
               const roomId = chooseRoomLenient(roomType, slot.day, slot.start);
               if (!roomId) continue;
 
@@ -872,6 +874,8 @@ const GeneratePage = () => {
               occ.roomIds.add(roomId);
               subjectScheduledHours[subject.id] = (subjectScheduledHours[subject.id] || 0) + 1;
               subjectDayUsed[subject.id].add(slot.day);
+              if (slot.index === firstSlotIndex) subjectHasFirstSlot[subject.id] = true;
+              if (slot.index === lastSlotIndex) subjectHasLastSlot[subject.id] = true;
               placed = true;
               break;
             }
