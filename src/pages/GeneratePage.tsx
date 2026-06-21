@@ -707,6 +707,8 @@ const GeneratePage = () => {
 
         const localScheduledHours = new Map(theorySubjects.map(subject => [subject.id, 0]));
         const localSubjectDays = new Map(theorySubjects.map(subject => [subject.id, new Set<string>()]));
+        const localSubjectFirstSlot = new Map(theorySubjects.map(subject => [subject.id, false]));
+        const localSubjectLastSlot = new Map(theorySubjects.map(subject => [subject.id, false]));
         const classroomRooms = rooms.filter(room => room.type === 'classroom');
         const chooseLocalRoom = (day: string, start: string) => {
           const occ = getLocalOcc(`${day}-${start}`);
@@ -722,6 +724,8 @@ const GeneratePage = () => {
           const candidates: EntryData[] = [];
           for (const slot of allSlots) {
             if (usedDays.has(slot.day)) continue;
+            if (slot.index === firstSlotIndex && localSubjectFirstSlot.get(subject.id)) continue;
+            if (slot.index === lastSlotIndex && localSubjectLastSlot.get(subject.id)) continue;
             if (sectionSlotTaken(slot.day, slot.start)) continue;
             const roomId = chooseLocalRoom(slot.day, slot.start);
             if (!roomId) continue;
@@ -765,6 +769,8 @@ const GeneratePage = () => {
           occ.roomIds.add(candidate.room_id);
           localScheduledHours.set(next.subject.id, (localScheduledHours.get(next.subject.id) || 0) + 1);
           localSubjectDays.get(next.subject.id)?.add(candidate.day);
+          if (candidate.start_time === slotDefs[firstSlotIndex].start) localSubjectFirstSlot.set(next.subject.id, true);
+          if (candidate.start_time === slotDefs[lastSlotIndex].start) localSubjectLastSlot.set(next.subject.id, true);
         }
 
         entries.splice(0, entries.length, ...localEntries);
@@ -772,12 +778,14 @@ const GeneratePage = () => {
           subjectScheduledHours[subject.id] = 0;
           subjectDayUsed[subject.id] = new Set();
           subjectHasFirstSlot[subject.id] = false;
+          subjectHasLastSlot[subject.id] = false;
         });
         localEntries.forEach(entry => {
           if (!theoryIds.has(entry.subject_id)) return;
           subjectScheduledHours[entry.subject_id] = (subjectScheduledHours[entry.subject_id] || 0) + 1;
           subjectDayUsed[entry.subject_id].add(entry.day);
           if (entry.start_time === slotDefs[firstSlotIndex].start) subjectHasFirstSlot[entry.subject_id] = true;
+          if (entry.start_time === slotDefs[lastSlotIndex].start) subjectHasLastSlot[entry.subject_id] = true;
         });
         rebuildOccupied();
         return true;
