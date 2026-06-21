@@ -122,33 +122,44 @@ export function generateTimetable(): { entries: TimetableEntry[]; conflicts: str
   };
 
   // PHASE 1: Guarantee each subject gets at least one first-slot class
+  // Distribute one first-period slot per day to DIFFERENT subjects so as many
+  // subjects as possible appear in the first column at least once.
+  const subjectsGotFirstSlot = new Set<string>();
   for (const subject of subjects) {
-    const assignedFaculty = faculty.filter(f => f.subjects.includes(subject.id));
-    if (assignedFaculty.length === 0) continue;
-    const chosenFaculty = assignedFaculty[0];
-
     if (!subjectDayUsed[subject.id]) subjectDayUsed[subject.id] = new Set();
+  }
+  for (const day of workingDays) {
+    const firstTime = firstSlotByDay[day];
+    if (!firstTime) continue;
+    const firstSlot = slots.find(s => s.day === day && s.startTime === firstTime);
+    if (!firstSlot) continue;
 
-    const suitableRooms = rooms.filter(r =>
-      subject.type === 'lab' ? r.type === 'lab' : r.type === 'classroom'
-    );
-    if (suitableRooms.length === 0) continue;
+    // Pick a subject that hasn't yet received a first-period slot
+    const candidates = subjects.filter(s => !subjectsGotFirstSlot.has(s.id));
+    const pool = candidates.length > 0 ? candidates : subjects;
 
-    const facultyDays = chosenFaculty.availableDays?.length > 0 ? chosenFaculty.availableDays : workingDays;
-    const facultySlots = chosenFaculty.availableSlots || {};
+    for (const subject of pool) {
+      const assignedFaculty = faculty.filter(f => f.subjects.includes(subject.id));
+      if (assignedFaculty.length === 0) continue;
+      const chosenFaculty = assignedFaculty[0];
 
-    // Try to place one class in the first slot of any available day
-    for (const day of facultyDays) {
-      const firstTime = firstSlotByDay[day];
-      if (!firstTime) continue;
+      const suitableRooms = rooms.filter(r =>
+        subject.type === 'lab' ? r.type === 'lab' : r.type === 'classroom'
+      );
+      if (suitableRooms.length === 0) continue;
 
-      const dayAvailableTimes = facultySlots[day];
+      const facultyDays = chosenFaculty.availableDays?.length > 0 ? chosenFaculty.availableDays : workingDays;
+      if (!facultyDays.includes(day)) continue;
+      const dayAvailableTimes = chosenFaculty.availableSlots?.[day];
       if (dayAvailableTimes && dayAvailableTimes.length > 0 && !dayAvailableTimes.includes(firstTime)) continue;
 
-      const firstSlot = slots.find(s => s.day === day && s.startTime === firstTime);
-      if (!firstSlot) continue;
+      // Theory: skip if already scheduled today
+      if (subject.type === 'theory' && subjectDayUsed[subject.id].has(day)) continue;
 
-      if (trySchedule(subject, chosenFaculty, firstSlot, suitableRooms)) break;
+      if (trySchedule(subject, chosenFaculty, firstSlot, suitableRooms)) {
+        subjectsGotFirstSlot.add(subject.id);
+        break;
+      }
     }
   }
 
