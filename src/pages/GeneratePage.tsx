@@ -182,6 +182,7 @@ const GeneratePage = () => {
       const subjectDayUsed: Record<string, Set<string>> = {};
       const subjectScheduledHours: Record<string, number> = {};
       const subjectHasFirstSlot: Record<string, boolean> = {};
+      const subjectHasLastSlot: Record<string, boolean> = {};
       // Track which days already have a lab scheduled for THIS section
       const labDayUsed: Set<string> = new Set();
       const slotIndexByStart = new Map(slotDefs.map((slot, index) => [slot.start, index]));
@@ -206,6 +207,7 @@ const GeneratePage = () => {
         subjectDayUsed[s.id] = new Set();
         subjectScheduledHours[s.id] = 0;
         subjectHasFirstSlot[s.id] = false;
+        subjectHasLastSlot[s.id] = false;
       });
 
       const getAssignedFaculty = (subjectIds: string[]) =>
@@ -269,6 +271,7 @@ const GeneratePage = () => {
           subjectScheduledHours[subject.id] = 0;
           subjectDayUsed[subject.id] = new Set();
           subjectHasFirstSlot[subject.id] = false;
+          subjectHasLastSlot[subject.id] = false;
         });
 
         entries.forEach(entry => {
@@ -276,6 +279,7 @@ const GeneratePage = () => {
           subjectScheduledHours[entry.subject_id] = (subjectScheduledHours[entry.subject_id] || 0) + 1;
           subjectDayUsed[entry.subject_id].add(entry.day);
           if (entry.start_time === slotDefs[firstSlotIndex].start) subjectHasFirstSlot[entry.subject_id] = true;
+          if (entry.start_time === slotDefs[lastSlotIndex].start) subjectHasLastSlot[entry.subject_id] = true;
         });
       };
 
@@ -305,6 +309,16 @@ const GeneratePage = () => {
           return false;
         }
 
+        // HARD RULE: the same subject can occupy the first period only once per week.
+        if (start === slotDefs[firstSlotIndex].start && subjectHasFirstSlot[subjectId]) {
+          return false;
+        }
+
+        // HARD RULE: the same subject can occupy the last period only once per week.
+        if (start === slotDefs[lastSlotIndex].start && subjectHasLastSlot[subjectId]) {
+          return false;
+        }
+
         // Check section-level: no duplicate subject in same slot
         if (entries.some(e => e.day === day && e.start_time === start)) {
           return false;
@@ -323,6 +337,8 @@ const GeneratePage = () => {
         occ.roomIds.add(chosenRoomId!);
         subjectScheduledHours[subjectId] = (subjectScheduledHours[subjectId] || 0) + 1;
         subjectDayUsed[subjectId].add(day);
+        if (start === slotDefs[firstSlotIndex].start) subjectHasFirstSlot[subjectId] = true;
+        if (start === slotDefs[lastSlotIndex].start) subjectHasLastSlot[subjectId] = true;
         return true;
       };
 
@@ -393,6 +409,12 @@ const GeneratePage = () => {
             });
             if (!allOk) continue;
 
+            const violatesEdgeSlot = block.some(s =>
+              (s.index === firstSlotIndex && subjectHasFirstSlot[primarySubject.id]) ||
+              (s.index === lastSlotIndex && subjectHasLastSlot[primarySubject.id])
+            );
+            if (violatesEdgeSlot) continue;
+
             // Place one entry per slot using primary subject/faculty,
             // but mark every other group faculty as occupied at that slot.
             for (const s of block) {
@@ -415,6 +437,8 @@ const GeneratePage = () => {
                   subjectScheduledHours[ms.id] = (subjectScheduledHours[ms.id] || 0) + 1;
                 }
               });
+              if (s.index === firstSlotIndex) subjectHasFirstSlot[primarySubject.id] = true;
+              if (s.index === lastSlotIndex) subjectHasLastSlot[primarySubject.id] = true;
             }
             labDayUsed.add(day);
             scheduled += blockLen;
@@ -683,6 +707,8 @@ const GeneratePage = () => {
 
         const localScheduledHours = new Map(theorySubjects.map(subject => [subject.id, 0]));
         const localSubjectDays = new Map(theorySubjects.map(subject => [subject.id, new Set<string>()]));
+        const localSubjectFirstSlot = new Map(theorySubjects.map(subject => [subject.id, false]));
+        const localSubjectLastSlot = new Map(theorySubjects.map(subject => [subject.id, false]));
         const classroomRooms = rooms.filter(room => room.type === 'classroom');
         const chooseLocalRoom = (day: string, start: string) => {
           const occ = getLocalOcc(`${day}-${start}`);
@@ -698,6 +724,8 @@ const GeneratePage = () => {
           const candidates: EntryData[] = [];
           for (const slot of allSlots) {
             if (usedDays.has(slot.day)) continue;
+            if (slot.index === firstSlotIndex && localSubjectFirstSlot.get(subject.id)) continue;
+            if (slot.index === lastSlotIndex && localSubjectLastSlot.get(subject.id)) continue;
             if (sectionSlotTaken(slot.day, slot.start)) continue;
             const roomId = chooseLocalRoom(slot.day, slot.start);
             if (!roomId) continue;
@@ -741,6 +769,8 @@ const GeneratePage = () => {
           occ.roomIds.add(candidate.room_id);
           localScheduledHours.set(next.subject.id, (localScheduledHours.get(next.subject.id) || 0) + 1);
           localSubjectDays.get(next.subject.id)?.add(candidate.day);
+          if (candidate.start_time === slotDefs[firstSlotIndex].start) localSubjectFirstSlot.set(next.subject.id, true);
+          if (candidate.start_time === slotDefs[lastSlotIndex].start) localSubjectLastSlot.set(next.subject.id, true);
         }
 
         entries.splice(0, entries.length, ...localEntries);
@@ -748,12 +778,14 @@ const GeneratePage = () => {
           subjectScheduledHours[subject.id] = 0;
           subjectDayUsed[subject.id] = new Set();
           subjectHasFirstSlot[subject.id] = false;
+          subjectHasLastSlot[subject.id] = false;
         });
         localEntries.forEach(entry => {
           if (!theoryIds.has(entry.subject_id)) return;
           subjectScheduledHours[entry.subject_id] = (subjectScheduledHours[entry.subject_id] || 0) + 1;
           subjectDayUsed[entry.subject_id].add(entry.day);
           if (entry.start_time === slotDefs[firstSlotIndex].start) subjectHasFirstSlot[entry.subject_id] = true;
+          if (entry.start_time === slotDefs[lastSlotIndex].start) subjectHasLastSlot[entry.subject_id] = true;
         });
         rebuildOccupied();
         return true;
@@ -823,6 +855,8 @@ const GeneratePage = () => {
             for (const slot of emptySlots) {
               const facultyForSlot = assignedFac.find(fac => !getOcc(`${slot.day}-${slot.start}`).facultyIds.has(fac.id));
               if (!facultyForSlot) continue;
+              if (slot.index === firstSlotIndex && subjectHasFirstSlot[subject.id]) continue;
+              if (slot.index === lastSlotIndex && subjectHasLastSlot[subject.id]) continue;
               const roomId = chooseRoomLenient(roomType, slot.day, slot.start);
               if (!roomId) continue;
 
@@ -840,6 +874,8 @@ const GeneratePage = () => {
               occ.roomIds.add(roomId);
               subjectScheduledHours[subject.id] = (subjectScheduledHours[subject.id] || 0) + 1;
               subjectDayUsed[subject.id].add(slot.day);
+              if (slot.index === firstSlotIndex) subjectHasFirstSlot[subject.id] = true;
+              if (slot.index === lastSlotIndex) subjectHasLastSlot[subject.id] = true;
               placed = true;
               break;
             }
