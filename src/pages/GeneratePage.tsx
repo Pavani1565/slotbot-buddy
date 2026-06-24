@@ -1040,6 +1040,7 @@ const GeneratePage = () => {
 
               const ignoredOldEdge = new Set<EntryData>([oldEdgeEntry]);
               if (hasOtherEdge(subject.id, edgeIndex, ignoredOldEdge)) continue;
+              if (hasSameDayTheory(subject.id, emptySlot.day, ignoredOldEdge)) continue;
 
               const shortEdgeFaculty = assignedFac.find(fac => !isFacultyBusy(fac.id, emptySlot.day, emptySlot.start, ignoredOldEdge));
               const shortEdgeRoom = chooseRoomLenient('classroom', emptySlot.day, emptySlot.start);
