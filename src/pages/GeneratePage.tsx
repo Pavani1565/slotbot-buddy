@@ -1131,6 +1131,7 @@ const GeneratePage = () => {
       }
       rebuildOccupied();
       forceFillMissingSubjectHours();
+      forceFillByDonorMove();
       forceFillByEdgeRotation();
 
       // Final safety: never save more rows for a subject than its configured hours/week.
