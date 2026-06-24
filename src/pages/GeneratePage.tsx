@@ -887,6 +887,113 @@ const GeneratePage = () => {
 
       forceFillMissingSubjectHours();
 
+      // If a subject is still short and all direct slots are blocked, move a
+      // donor theory class into an empty period and use its former middle slot.
+      const forceFillByDonorMove = () => {
+        const slotIndexFor = (start: string) => slotIndexByStart.get(start) ?? -1;
+        const isEdgeIndex = (index: number) => index === firstSlotIndex || index === lastSlotIndex;
+        const entryAt = (day: string, start: string) => entries.find(e => e.day === day && e.start_time === start);
+        const isFacultyBusy = (facultyId: string, day: string, start: string, ignored: Set<EntryData>) =>
+          otherSectionEntries.some(e => e.faculty_id === facultyId && e.day === day && e.start_time === start) ||
+          entries.some(e => !ignored.has(e) && e.faculty_id === facultyId && e.day === day && e.start_time === start);
+        const hasSameDayTheory = (subjectId: string, day: string, ignored: Set<EntryData>) =>
+          entries.some(e => !ignored.has(e) && e.subject_id === subjectId && e.day === day);
+        const hasOtherEdge = (subjectId: string, edgeIndex: number, ignored: Set<EntryData>) =>
+          entries.some(e => !ignored.has(e) && e.subject_id === subjectId && slotIndexFor(e.start_time) === edgeIndex);
+
+        let repaired = false;
+        let madeProgress = true;
+
+        while (madeProgress) {
+          madeProgress = false;
+          rebuildSubjectTracking();
+          rebuildOccupied();
+
+          const emptySlots = allSlots
+            .filter(slot => !entryAt(slot.day, slot.start))
+            .sort((a, b) => {
+              const aBucket = isEdgeIndex(a.index) ? 0 : 1;
+              const bBucket = isEdgeIndex(b.index) ? 0 : 1;
+              if (aBucket !== bBucket) return aBucket - bBucket;
+              return workingDays.indexOf(a.day) - workingDays.indexOf(b.day) || a.index - b.index;
+            });
+          if (emptySlots.length === 0) break;
+
+          for (const shortSubject of theorySubjects) {
+            if ((subjectScheduledHours[shortSubject.id] || 0) >= shortSubject.hours_per_week) continue;
+            const shortFacultyList = getAssignedFaculty([shortSubject.id]);
+            if (shortFacultyList.length === 0) continue;
+
+            for (const donorEntry of [...entries]) {
+              if (donorEntry.subject_id === shortSubject.id) continue;
+              const donorSlotIndex = slotIndexFor(donorEntry.start_time);
+              if (donorSlotIndex < 0 || isEdgeIndex(donorSlotIndex)) continue;
+
+              const donorSubject = theorySubjects.find(subject => subject.id === donorEntry.subject_id);
+              if (!donorSubject) continue;
+
+              const ignored = new Set<EntryData>([donorEntry]);
+              if (hasSameDayTheory(shortSubject.id, donorEntry.day, ignored)) continue;
+
+              const shortFaculty = shortFacultyList.find(faculty =>
+                !isFacultyBusy(faculty.id, donorEntry.day, donorEntry.start_time, ignored),
+              );
+              if (!shortFaculty) continue;
+
+              for (const emptySlot of emptySlots) {
+                if (hasSameDayTheory(donorSubject.id, emptySlot.day, ignored)) continue;
+                if (emptySlot.index === firstSlotIndex && hasOtherEdge(donorSubject.id, firstSlotIndex, ignored)) continue;
+                if (emptySlot.index === lastSlotIndex && hasOtherEdge(donorSubject.id, lastSlotIndex, ignored)) continue;
+
+                const donorFaculty = getAssignedFaculty([donorSubject.id]).find(faculty =>
+                  !isFacultyBusy(faculty.id, emptySlot.day, emptySlot.start, ignored),
+                );
+                const donorRoom = chooseRoomLenient('classroom', emptySlot.day, emptySlot.start);
+                if (!donorFaculty || !donorRoom) continue;
+
+                entries.splice(
+                  0,
+                  entries.length,
+                  ...entries.filter(entry => entry !== donorEntry),
+                  {
+                    day: emptySlot.day,
+                    start_time: emptySlot.start,
+                    end_time: emptySlot.end,
+                    subject_id: donorSubject.id,
+                    faculty_id: donorFaculty.id,
+                    room_id: donorRoom,
+                    section_id: selectedSection,
+                  },
+                  {
+                    day: donorEntry.day,
+                    start_time: donorEntry.start_time,
+                    end_time: donorEntry.end_time,
+                    subject_id: shortSubject.id,
+                    faculty_id: shortFaculty.id,
+                    room_id: donorEntry.room_id,
+                    section_id: selectedSection,
+                  },
+                );
+
+                rebuildOccupied();
+                rebuildSubjectTracking();
+                madeProgress = true;
+                repaired = true;
+                break;
+              }
+
+              if (madeProgress) break;
+            }
+
+            if (madeProgress) break;
+          }
+        }
+
+        return repaired;
+      };
+
+      forceFillByDonorMove();
+
       // Edge-slot repair: if the only open period is a first/last slot already
       // used by the short subject, rotate one existing edge class and one middle
       // class so the section becomes full without repeating that subject at the edge.
