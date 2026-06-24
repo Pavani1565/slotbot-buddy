@@ -887,6 +887,129 @@ const GeneratePage = () => {
 
       forceFillMissingSubjectHours();
 
+      // Edge-slot repair: if the only open period is a first/last slot already
+      // used by the short subject, rotate one existing edge class and one middle
+      // class so the section becomes full without repeating that subject at the edge.
+      const forceFillByEdgeRotation = () => {
+        const slotIndexFor = (start: string) => slotIndexByStart.get(start) ?? -1;
+        const isEdgeIndex = (index: number) => index === firstSlotIndex || index === lastSlotIndex;
+        const entryAt = (day: string, start: string) => entries.find(e => e.day === day && e.start_time === start);
+        const isFacultyBusy = (facultyId: string, day: string, start: string, ignored: Set<EntryData>) =>
+          otherSectionEntries.some(e => e.faculty_id === facultyId && e.day === day && e.start_time === start) ||
+          entries.some(e => !ignored.has(e) && e.faculty_id === facultyId && e.day === day && e.start_time === start);
+        const isRoomBusy = (roomId: string, day: string, start: string, ignored: Set<EntryData>) =>
+          otherSectionEntries.some(e => e.room_id === roomId && e.day === day && e.start_time === start) ||
+          entries.some(e => !ignored.has(e) && e.room_id === roomId && e.day === day && e.start_time === start);
+        const hasSameDayTheory = (subjectId: string, day: string, ignored: Set<EntryData>) =>
+          entries.some(e => !ignored.has(e) && e.subject_id === subjectId && e.day === day);
+        const hasOtherEdge = (subjectId: string, edgeIndex: number, ignored: Set<EntryData>) =>
+          entries.some(e => !ignored.has(e) && e.subject_id === subjectId && slotIndexFor(e.start_time) === edgeIndex);
+
+        let repaired = false;
+        let madeProgress = true;
+
+        while (madeProgress) {
+          madeProgress = false;
+          rebuildSubjectTracking();
+          rebuildOccupied();
+
+          const emptyEdgeSlots = allSlots.filter(slot => isEdgeIndex(slot.index) && !entryAt(slot.day, slot.start));
+          if (emptyEdgeSlots.length === 0) break;
+
+          for (const subject of theorySubjects) {
+            if ((subjectScheduledHours[subject.id] || 0) >= subject.hours_per_week) continue;
+            const assignedFac = getAssignedFaculty([subject.id]);
+            if (assignedFac.length === 0) continue;
+
+            for (const emptySlot of emptyEdgeSlots) {
+              const edgeIndex = emptySlot.index;
+              const subjectAlreadyHasThisEdge = edgeIndex === firstSlotIndex
+                ? subjectHasFirstSlot[subject.id]
+                : subjectHasLastSlot[subject.id];
+              if (!subjectAlreadyHasThisEdge) continue;
+
+              const oldEdgeEntry = entries.find(e => e.subject_id === subject.id && slotIndexFor(e.start_time) === edgeIndex);
+              if (!oldEdgeEntry) continue;
+
+              const ignoredOldEdge = new Set<EntryData>([oldEdgeEntry]);
+              if (hasOtherEdge(subject.id, edgeIndex, ignoredOldEdge)) continue;
+
+              const shortEdgeFaculty = assignedFac.find(fac => !isFacultyBusy(fac.id, emptySlot.day, emptySlot.start, ignoredOldEdge));
+              const shortEdgeRoom = chooseRoomLenient('classroom', emptySlot.day, emptySlot.start);
+              if (!shortEdgeFaculty || !shortEdgeRoom || isRoomBusy(shortEdgeRoom, emptySlot.day, emptySlot.start, ignoredOldEdge)) continue;
+
+              for (const donorEntry of [...entries]) {
+                if (donorEntry === oldEdgeEntry) continue;
+                const donorSlotIndex = slotIndexFor(donorEntry.start_time);
+                if (donorSlotIndex < 0 || isEdgeIndex(donorSlotIndex)) continue;
+
+                const donorSubject = theorySubjects.find(s => s.id === donorEntry.subject_id);
+                if (!donorSubject) continue;
+
+                const ignored = new Set<EntryData>([oldEdgeEntry, donorEntry]);
+                if (hasOtherEdge(donorSubject.id, edgeIndex, ignored)) continue;
+                if (hasSameDayTheory(subject.id, donorEntry.day, ignored)) continue;
+                if (hasSameDayTheory(donorSubject.id, oldEdgeEntry.day, ignored)) continue;
+                if (isRoomBusy(donorEntry.room_id, donorEntry.day, donorEntry.start_time, ignored)) continue;
+                if (isRoomBusy(oldEdgeEntry.room_id, oldEdgeEntry.day, oldEdgeEntry.start_time, ignored)) continue;
+
+                const shortMidFaculty = assignedFac.find(fac => !isFacultyBusy(fac.id, donorEntry.day, donorEntry.start_time, ignored));
+                const donorEdgeFaculty = getAssignedFaculty([donorSubject.id])
+                  .find(fac => !isFacultyBusy(fac.id, oldEdgeEntry.day, oldEdgeEntry.start_time, ignored));
+                if (!shortMidFaculty || !donorEdgeFaculty) continue;
+
+                entries.splice(
+                  0,
+                  entries.length,
+                  ...entries.filter(e => e !== oldEdgeEntry && e !== donorEntry),
+                  {
+                    day: emptySlot.day,
+                    start_time: emptySlot.start,
+                    end_time: emptySlot.end,
+                    subject_id: subject.id,
+                    faculty_id: shortEdgeFaculty.id,
+                    room_id: shortEdgeRoom,
+                    section_id: selectedSection,
+                  },
+                  {
+                    day: oldEdgeEntry.day,
+                    start_time: oldEdgeEntry.start_time,
+                    end_time: oldEdgeEntry.end_time,
+                    subject_id: donorSubject.id,
+                    faculty_id: donorEdgeFaculty.id,
+                    room_id: oldEdgeEntry.room_id,
+                    section_id: selectedSection,
+                  },
+                  {
+                    day: donorEntry.day,
+                    start_time: donorEntry.start_time,
+                    end_time: donorEntry.end_time,
+                    subject_id: subject.id,
+                    faculty_id: shortMidFaculty.id,
+                    room_id: donorEntry.room_id,
+                    section_id: selectedSection,
+                  },
+                );
+
+                rebuildOccupied();
+                rebuildSubjectTracking();
+                madeProgress = true;
+                repaired = true;
+                break;
+              }
+
+              if (madeProgress) break;
+            }
+
+            if (madeProgress) break;
+          }
+        }
+
+        return repaired;
+      };
+
+      forceFillByEdgeRotation();
+
       // If any earlier phase over-filled a subject, remove only the surplus rows,
       // then fill the newly opened slots with subjects that are short.
       rebuildSubjectTracking();
@@ -900,6 +1023,7 @@ const GeneratePage = () => {
       }
       rebuildOccupied();
       forceFillMissingSubjectHours();
+      forceFillByEdgeRotation();
 
       // Final safety: never save more rows for a subject than its configured hours/week.
       const subjectLimits = new Map(subjects.map(subject => [subject.id, subject.hours_per_week]));
