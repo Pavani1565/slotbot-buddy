@@ -3,9 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
-import { CalendarClock, Edit, Eye, LogOut, ClipboardCheck, FileSpreadsheet, BarChart3 } from 'lucide-react';
+import { CalendarClock, Edit, Eye, LogOut, ClipboardCheck, FileSpreadsheet, BarChart3, Download, RefreshCw } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import { getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
+import { downloadTimetableCSV } from '@/lib/downloadTimetable';
 
 const SUBJECT_COLORS = [
   { bg: 'hsl(220, 72%, 50%, 0.12)', border: 'hsl(220, 72%, 50%, 0.35)', text: 'hsl(220, 72%, 40%)' },
@@ -91,6 +92,12 @@ const TeacherDashboard = () => {
     fetchSchedule();
   }, [user]);
 
+  // Re-fetch whenever the teacher opens the schedule view so newly
+  // generated timetables show up without a full page reload.
+  useEffect(() => {
+    if (viewMode === 'schedule') fetchSchedule();
+  }, [viewMode]);
+
   const handleLinkFaculty = async (facultyId: string) => {
     if (!user) return;
     setLinking(true);
@@ -103,6 +110,28 @@ const TeacherDashboard = () => {
     entries.find(e => e.day === day && e.start_time === slotStart);
 
   const getColor = (colorIndex: number) => SUBJECT_COLORS[colorIndex % SUBJECT_COLORS.length];
+
+  // Download the teacher's own schedule as CSV
+  const handleDownloadMySchedule = () => {
+    downloadTimetableCSV({
+      filename: `my-schedule-${(facultyName || 'teacher').replace(/\s+/g, '_')}.csv`,
+      title: `My Schedule — ${facultyName}`,
+      days: DAYS,
+      slots: slotDefs,
+      getCell: (day, slotStart) => {
+        const e = getEntry(day, slotStart);
+        if (!e) return null;
+        const sectionLabel = `${e.section.branch?.code || ''}-${e.section.name || ''}`;
+        return {
+          lines: [
+            `${e.subject.code} ${e.subject.name}`,
+            sectionLabel,
+            e.room?.name || '',
+          ],
+        };
+      },
+    });
+  };
 
   // Hub view - choose Edit or View
   if (viewMode === 'hub') {
@@ -216,6 +245,14 @@ const TeacherDashboard = () => {
             subtitle={facultyName ? `${facultyName} — ${entries.length} classes` : 'No faculty record linked'}
           />
           <div className="flex gap-2">
+            {facultyName && entries.length > 0 && (
+              <Button variant="outline" onClick={handleDownloadMySchedule}>
+                <Download className="w-4 h-4 mr-1.5" /> Download
+              </Button>
+            )}
+            <Button variant="outline" onClick={fetchSchedule} title="Refresh schedule">
+              <RefreshCw className="w-4 h-4 mr-1.5" /> Refresh
+            </Button>
             <Button variant="outline" onClick={() => setViewMode('hub')}>Back</Button>
             <Button variant="outline" onClick={signOut}>Sign Out</Button>
           </div>
