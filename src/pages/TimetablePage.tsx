@@ -2,6 +2,9 @@ import { useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
 import PageHeader from '@/components/PageHeader';
+import { Button } from '@/components/ui/button';
+import { Download } from 'lucide-react';
+import { downloadTimetableCSV } from '@/lib/downloadTimetable';
 
 const SUBJECT_COLORS = [
   { bg: 'hsl(220, 72%, 50%, 0.12)', border: 'hsl(220, 72%, 50%, 0.35)', text: 'hsl(220, 72%, 40%)' },
@@ -84,10 +87,38 @@ const TimetablePage = () => {
   const getEntry = (day: string, slotStart: string) => entries.find(e => e.day === day && e.start_time === slotStart);
   const getColor = (subjectId: string) => SUBJECT_COLORS[subjectColorMap.get(subjectId) ?? 0];
 
+  // Trigger CSV download for the currently displayed section timetable
+  const handleDownload = () => {
+    const branch = branches.find(b => b.id === selectedBranch);
+    const section = sections.find(s => s.id === selectedSection);
+    const label = `${branch?.code || 'Branch'}-${section?.name || 'Section'}`;
+    downloadTimetableCSV({
+      filename: `timetable-${label}.csv`,
+      title: `Weekly Timetable — ${label}`,
+      days: DAYS,
+      slots: slotDefs,
+      getCell: (day, slotStart) => {
+        const e = getEntry(day, slotStart);
+        if (!e) return null;
+        const sub = subjects.get(e.subject_id);
+        const fac = facultyMap.get(e.faculty_id);
+        const room = roomMap.get(e.room_id);
+        return { lines: [sub?.name || '?', fac?.name || '?', room?.name || '?'] };
+      },
+    });
+  };
+
   return (
     <div className="min-h-screen bg-background p-6">
       <div className="max-w-6xl mx-auto">
-        <PageHeader title="Weekly Timetable" subtitle={`${entries.length} classes scheduled`} backTo="/dashboard" />
+        <div className="flex items-start justify-between gap-3 mb-2">
+          <PageHeader title="Weekly Timetable" subtitle={`${entries.length} classes scheduled`} backTo="/dashboard" />
+          {selectedSection && entries.length > 0 && (
+            <Button variant="outline" size="sm" onClick={handleDownload}>
+              <Download className="w-4 h-4 mr-1.5" /> Download
+            </Button>
+          )}
+        </div>
 
         {/* Branch/Section picker */}
         <div className="bg-card rounded-xl p-4 card-shadow mb-4">
