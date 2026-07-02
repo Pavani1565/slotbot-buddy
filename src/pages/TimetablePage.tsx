@@ -5,7 +5,7 @@ import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Download, FileImage, FileText } from 'lucide-react';
 import { downloadElementAsPDF, downloadElementAsPNG } from '@/lib/downloadTimetable';
-import { buildDisplaySlots } from '@/lib/timetableDisplay';
+import { buildDisplayDays, buildDisplaySlots } from '@/lib/timetableDisplay';
 
 const SUBJECT_COLORS = [
   { bg: 'hsl(220, 72%, 50%, 0.12)', border: 'hsl(220, 72%, 50%, 0.35)', text: 'hsl(220, 72%, 40%)' },
@@ -40,7 +40,7 @@ const TimetablePage = () => {
   const timetableRef = useRef<HTMLDivElement>(null);
 
   const config = getSchoolConfig();
-  const DAYS = config.workingDays;
+  const DAYS = buildDisplayDays(config.workingDays, entries);
   const slotDefs = buildDisplaySlots(generateSlotsFromConfig(config), entries);
 
   useEffect(() => {

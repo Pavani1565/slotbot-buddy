@@ -3,7 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
-import { buildDisplaySlots } from '@/lib/timetableDisplay';
+import { buildDisplayDays, buildDisplaySlots } from '@/lib/timetableDisplay';
 import { downloadElementAsPDF, downloadElementAsPNG } from '@/lib/downloadTimetable';
 import { FileImage, FileText, History } from 'lucide-react';
 
@@ -34,7 +34,7 @@ const TimetableHistoryPage = () => {
   const gridRef = useRef<HTMLDivElement>(null);
 
   const config = getSchoolConfig();
-  const days = config.workingDays;
+  const days = buildDisplayDays(config.workingDays, entries);
   const slots = buildDisplaySlots(generateSlotsFromConfig(config), entries);
 
   useEffect(() => {

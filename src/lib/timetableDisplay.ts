@@ -30,3 +30,17 @@ export function buildDisplaySlots(baseSlots: TimetableSlotDef[], entries: Timeta
   });
   return Array.from(slotMap.values()).sort((a, b) => toMinutes(a.start) - toMinutes(b.start));
 }
+
+export function buildDisplayDays(baseDays: string[], entries: { day: string }[]): string[] {
+  const daySet = new Set(baseDays);
+  entries.forEach(entry => {
+    if (entry.day) daySet.add(entry.day);
+  });
+  const preferredOrder = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  return Array.from(daySet).sort((a, b) => {
+    const ai = preferredOrder.indexOf(a);
+    const bi = preferredOrder.indexOf(b);
+    if (ai !== -1 || bi !== -1) return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+    return a.localeCompare(b);
+  });
+}

@@ -7,7 +7,7 @@ import { CalendarClock, Edit, Eye, LogOut, ClipboardCheck, FileSpreadsheet, BarC
 import PageHeader from '@/components/PageHeader';
 import { getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
 import { downloadElementAsPDF, downloadElementAsPNG } from '@/lib/downloadTimetable';
-import { buildDisplaySlots } from '@/lib/timetableDisplay';
+import { buildDisplayDays, buildDisplaySlots } from '@/lib/timetableDisplay';
 
 const SUBJECT_COLORS = [
   { bg: 'hsl(220, 72%, 50%, 0.12)', border: 'hsl(220, 72%, 50%, 0.35)', text: 'hsl(220, 72%, 40%)' },
@@ -42,7 +42,7 @@ const TeacherDashboard = () => {
   const scheduleRef = useRef<HTMLDivElement>(null);
 
   const config = getSchoolConfig();
-  const DAYS = config.workingDays;
+  const DAYS = buildDisplayDays(config.workingDays, entries);
   const slotDefs = buildDisplaySlots(generateSlotsFromConfig(config), entries.map(entry => ({ start_time: entry.start_time, end_time: entry.end_time })));
 
   const fetchSchedule = async () => {
@@ -101,6 +101,20 @@ const TeacherDashboard = () => {
   useEffect(() => {
     if (viewMode === 'schedule') fetchSchedule();
   }, [viewMode]);
+
+  useEffect(() => {
+    if (viewMode !== 'schedule' || !user) return;
+    const channel = supabase
+      .channel('teacher-schedule-refresh')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'timetable_entries' }, () => {
+        fetchSchedule();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [viewMode, user]);
 
   const handleLinkFaculty = async (facultyId: string) => {
     if (!user) return;
