@@ -4,6 +4,9 @@
 // TeacherDashboard (my schedule view).
 // =============================================
 
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
+
 export interface DownloadSlotDef { start: string; end: string }
 
 export interface DownloadCellContent {
@@ -60,4 +63,47 @@ export function downloadTimetableCSV(opts: DownloadTimetableOptions): void {
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+}
+
+const safeFilename = (value: string) => value.replace(/[^a-z0-9-_]+/gi, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
+
+async function captureElement(element: HTMLElement) {
+  return html2canvas(element, {
+    backgroundColor: getComputedStyle(document.body).backgroundColor || '#ffffff',
+    scale: 2,
+    useCORS: true,
+    width: element.scrollWidth,
+    height: element.scrollHeight,
+    windowWidth: Math.max(document.documentElement.scrollWidth, element.scrollWidth),
+    windowHeight: Math.max(document.documentElement.scrollHeight, element.scrollHeight),
+  });
+}
+
+/** Download the rendered timetable exactly as shown on screen as a PNG image. */
+export async function downloadElementAsPNG(element: HTMLElement, filename: string): Promise<void> {
+  const canvas = await captureElement(element);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) return;
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${safeFilename(filename)}.png`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+/** Download the rendered timetable exactly as shown on screen as a PDF. */
+export async function downloadElementAsPDF(element: HTMLElement, filename: string): Promise<void> {
+  const canvas = await captureElement(element);
+  const orientation = canvas.width >= canvas.height ? 'landscape' : 'portrait';
+  const pdf = new jsPDF({
+    orientation,
+    unit: 'pt',
+    format: [canvas.width, canvas.height],
+    compress: true,
+  });
+  pdf.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, canvas.width, canvas.height);
+  pdf.save(`${safeFilename(filename)}.pdf`);
 }
