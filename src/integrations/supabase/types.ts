@@ -131,6 +131,105 @@ export type Database = {
         }
         Relationships: []
       }
+      crt_carry_forward: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          faculty_id: string
+          id: string
+          missed_day: string
+          missed_end_time: string
+          missed_start_time: string
+          notes: string
+          room_id: string
+          scheduled_day: string | null
+          scheduled_end_time: string | null
+          scheduled_start_time: string | null
+          scheduled_version_id: string | null
+          section_id: string
+          status: string
+          subject_id: string
+          target_week_label: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          faculty_id: string
+          id?: string
+          missed_day: string
+          missed_end_time: string
+          missed_start_time: string
+          notes?: string
+          room_id: string
+          scheduled_day?: string | null
+          scheduled_end_time?: string | null
+          scheduled_start_time?: string | null
+          scheduled_version_id?: string | null
+          section_id: string
+          status?: string
+          subject_id: string
+          target_week_label?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          faculty_id?: string
+          id?: string
+          missed_day?: string
+          missed_end_time?: string
+          missed_start_time?: string
+          notes?: string
+          room_id?: string
+          scheduled_day?: string | null
+          scheduled_end_time?: string | null
+          scheduled_start_time?: string | null
+          scheduled_version_id?: string | null
+          section_id?: string
+          status?: string
+          subject_id?: string
+          target_week_label?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "crt_carry_forward_faculty_id_fkey"
+            columns: ["faculty_id"]
+            isOneToOne: false
+            referencedRelation: "faculty"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crt_carry_forward_room_id_fkey"
+            columns: ["room_id"]
+            isOneToOne: false
+            referencedRelation: "rooms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crt_carry_forward_scheduled_version_id_fkey"
+            columns: ["scheduled_version_id"]
+            isOneToOne: false
+            referencedRelation: "timetable_versions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crt_carry_forward_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "sections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "crt_carry_forward_subject_id_fkey"
+            columns: ["subject_id"]
+            isOneToOne: false
+            referencedRelation: "subjects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       exam_types: {
         Row: {
           created_at: string
@@ -764,6 +863,141 @@ export type Database = {
             columns: ["subject_id"]
             isOneToOne: false
             referencedRelation: "subjects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      timetable_version_entries: {
+        Row: {
+          adjustment_label: string
+          created_at: string
+          day: string
+          end_time: string
+          faculty_id: string
+          id: string
+          original_entry_id: string | null
+          room_id: string
+          section_id: string
+          start_time: string
+          subject_id: string
+          version_id: string
+        }
+        Insert: {
+          adjustment_label?: string
+          created_at?: string
+          day: string
+          end_time: string
+          faculty_id: string
+          id?: string
+          original_entry_id?: string | null
+          room_id: string
+          section_id: string
+          start_time: string
+          subject_id: string
+          version_id: string
+        }
+        Update: {
+          adjustment_label?: string
+          created_at?: string
+          day?: string
+          end_time?: string
+          faculty_id?: string
+          id?: string
+          original_entry_id?: string | null
+          room_id?: string
+          section_id?: string
+          start_time?: string
+          subject_id?: string
+          version_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "timetable_version_entries_faculty_id_fkey"
+            columns: ["faculty_id"]
+            isOneToOne: false
+            referencedRelation: "faculty"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timetable_version_entries_room_id_fkey"
+            columns: ["room_id"]
+            isOneToOne: false
+            referencedRelation: "rooms"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timetable_version_entries_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "sections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timetable_version_entries_subject_id_fkey"
+            columns: ["subject_id"]
+            isOneToOne: false
+            referencedRelation: "subjects"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timetable_version_entries_version_id_fkey"
+            columns: ["version_id"]
+            isOneToOne: false
+            referencedRelation: "timetable_versions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      timetable_versions: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          generation_type: string
+          id: string
+          name: string
+          notes: string
+          section_id: string
+          source_version_id: string | null
+          total_classes: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          generation_type?: string
+          id?: string
+          name: string
+          notes?: string
+          section_id: string
+          source_version_id?: string | null
+          total_classes?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          generation_type?: string
+          id?: string
+          name?: string
+          notes?: string
+          section_id?: string
+          source_version_id?: string | null
+          total_classes?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "timetable_versions_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "sections"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timetable_versions_source_version_id_fkey"
+            columns: ["source_version_id"]
+            isOneToOne: false
+            referencedRelation: "timetable_versions"
             referencedColumns: ["id"]
           },
         ]

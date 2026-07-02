@@ -7,6 +7,8 @@ import { CalendarClock, CheckCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '@/hooks/use-toast';
 import { speakNotification, playAlarm } from '@/lib/notifications';
+import { addMinutesToTime } from '@/lib/timetableDisplay';
+import { saveTimetableVersion } from '@/lib/timetableHistory';
 import {
   buildFacultyAvailabilityMap,
   isFacultyAvailableAtSlot,
@@ -23,9 +25,19 @@ interface LabGroupRow { id: string; name: string; section_id: string; }
 interface LabGroupSubjectRow { lab_group_id: string; subject_id: string; }
 interface LabGroupFacultyRow { lab_group_id: string; faculty_id: string; }
 interface TimetableEntryRow { day: string; start_time: string; faculty_id: string; room_id: string; }
+interface CarryForwardRow {
+  id: string;
+  section_id: string;
+  subject_id: string;
+  faculty_id: string;
+  room_id: string;
+  missed_day: string;
+  missed_start_time: string;
+  missed_end_time: string;
+}
 
 type SlotDef = { start: string; end: string };
-type EntryData = { day: string; start_time: string; end_time: string; subject_id: string; faculty_id: string; room_id: string; section_id: string };
+type EntryData = { day: string; start_time: string; end_time: string; subject_id: string; faculty_id: string; room_id: string; section_id: string; adjustment_label?: string };
 
 const getErrorMessage = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong';
 
@@ -35,7 +47,8 @@ const GeneratePage = () => {
   const [selectedBranch, setSelectedBranch] = useState('');
   const [selectedSection, setSelectedSection] = useState('');
   const [generating, setGenerating] = useState(false);
-  const [result, setResult] = useState<{ entries: number; conflicts: string[] } | null>(null);
+  const [generationType, setGenerationType] = useState<'regular' | 'crt'>('regular');
+  const [result, setResult] = useState<{ entries: number; conflicts: string[]; carriedForward: number; unresolved: number } | null>(null);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -138,6 +151,7 @@ const GeneratePage = () => {
       const workingDays = config.workingDays;
       const slotDefs = generateSlotsFromConfig(config);
       const conflicts: string[] = [];
+      const sectionLabel = sections.find(s => s.id === selectedSection)?.name || 'Section';
 
       if (Object.keys(sectionSubjectFaculty).length === 0) {
         toast({
@@ -155,6 +169,12 @@ const GeneratePage = () => {
       workingDays.forEach(day => {
         slotDefs.forEach((s, i) => allSlots.push({ day, start: s.start, end: s.end, index: i }));
       });
+
+      const { data: currentSectionRows } = await supabase
+        .from('timetable_entries')
+        .select('*')
+        .eq('section_id', selectedSection);
+      const currentSectionEntries = (currentSectionRows || []) as (EntryData & { id: string })[];
 
       const lastSlotIndex = slotDefs.length - 1;
       const firstSlotIndex = 0;
@@ -1144,12 +1164,97 @@ const GeneratePage = () => {
         return savedCounts[entry.subject_id] <= limit;
       });
 
+      if (generationType === 'crt' && currentSectionEntries.length > 0) {
+        const { data: existingCarryRows } = await (supabase as any)
+          .from('crt_carry_forward')
+          .select('subject_id, faculty_id, room_id, missed_day, missed_start_time')
+          .eq('section_id', selectedSection)
+          .eq('status', 'pending');
+        const existingKeys = new Set((existingCarryRows || []).map((row: any) =>
+          `${row.subject_id}-${row.faculty_id}-${row.room_id}-${row.missed_day}-${row.missed_start_time}`,
+        ));
+        const missedRows = currentSectionEntries
+          .filter(entry => !existingKeys.has(`${entry.subject_id}-${entry.faculty_id}-${entry.room_id}-${entry.day}-${entry.start_time}`))
+          .map(entry => ({
+            section_id: selectedSection,
+            subject_id: entry.subject_id,
+            faculty_id: entry.faculty_id,
+            room_id: entry.room_id,
+            missed_day: entry.day,
+            missed_start_time: entry.start_time,
+            missed_end_time: entry.end_time,
+            target_week_label: 'Next week',
+            status: 'pending',
+            notes: 'Class missed because CRT was conducted for this week.',
+          }));
+        if (missedRows.length > 0) {
+          const { error: carryInsertError } = await (supabase as any).from('crt_carry_forward').insert(missedRows);
+          if (carryInsertError) throw carryInsertError;
+        }
+      }
+
+      const { data: pendingCarryData } = await (supabase as any)
+        .from('crt_carry_forward')
+        .select('*')
+        .eq('section_id', selectedSection)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: true });
+      const pendingCarryRows = (pendingCarryData || []) as CarryForwardRow[];
+      const finalEntries: EntryData[] = cappedEntries.map(entry => ({ ...entry }));
+      const scheduledCarry: { id: string; day: string; start_time: string; end_time: string }[] = [];
+      const unresolvedCarry: string[] = [];
+
+      const entryAt = (day: string, start: string) => finalEntries.find(entry => entry.day === day && entry.start_time === start);
+      const isFacultyBusy = (facultyId: string, day: string, start: string) =>
+        otherSectionEntries.some(entry => entry.faculty_id === facultyId && entry.day === day && entry.start_time === start) ||
+        finalEntries.some(entry => entry.faculty_id === facultyId && entry.day === day && entry.start_time === start);
+      const isRoomBusy = (roomId: string, day: string, start: string) =>
+        otherSectionEntries.some(entry => entry.room_id === roomId && entry.day === day && entry.start_time === start) ||
+        finalEntries.some(entry => entry.room_id === roomId && entry.day === day && entry.start_time === start);
+      const extraCountByDay: Record<string, number> = Object.fromEntries(workingDays.map(day => [day, 0]));
+      const lastConfiguredEnd = slotDefs[lastSlotIndex]?.end || config.endTime;
+
+      for (const carry of pendingCarryRows) {
+        let target = allSlots.find(slot =>
+          !entryAt(slot.day, slot.start) &&
+          !isFacultyBusy(carry.faculty_id, slot.day, slot.start) &&
+          !isRoomBusy(carry.room_id, slot.day, slot.start),
+        );
+
+        if (!target) {
+          const day = [...workingDays].sort((a, b) => (extraCountByDay[a] || 0) - (extraCountByDay[b] || 0))[0];
+          const offset = (extraCountByDay[day] || 0) * config.slotDurationMinutes;
+          const start = addMinutesToTime(lastConfiguredEnd, offset);
+          const end = addMinutesToTime(start, config.slotDurationMinutes);
+          extraCountByDay[day] = (extraCountByDay[day] || 0) + 1;
+          target = { day, start, end, index: slotDefs.length + extraCountByDay[day] - 1 };
+        }
+
+        if (isFacultyBusy(carry.faculty_id, target.day, target.start)) {
+          unresolvedCarry.push(carry.id);
+          continue;
+        }
+
+        finalEntries.push({
+          day: target.day,
+          start_time: target.start,
+          end_time: target.end,
+          subject_id: carry.subject_id,
+          faculty_id: carry.faculty_id,
+          room_id: isRoomBusy(carry.room_id, target.day, target.start) ? chooseRoomLenient('classroom', target.day, target.start) || carry.room_id : carry.room_id,
+          section_id: selectedSection,
+          adjustment_label: 'CRT catch-up',
+        });
+        scheduledCarry.push({ id: carry.id, day: target.day, start_time: target.start, end_time: target.end });
+      }
+
       // ════════════════════════════
       // Save to database
       // ════════════════════════════
       await supabase.from('timetable_entries').delete().eq('section_id', selectedSection);
-      if (cappedEntries.length > 0) {
-        const { error } = await supabase.from('timetable_entries').insert(cappedEntries);
+      if (finalEntries.length > 0) {
+        const activeRows = finalEntries.map(({ adjustment_label, ...entry }) => entry);
+        const { error } = await supabase.from('timetable_entries').insert(activeRows);
         if (error) {
           toast({ title: 'Error saving timetable', description: error.message, variant: 'destructive' });
           setGenerating(false);
@@ -1157,12 +1262,40 @@ const GeneratePage = () => {
         }
       }
 
-      setResult({ entries: cappedEntries.length, conflicts: [] });
+      const versionId = await saveTimetableVersion({
+        sectionId: selectedSection,
+        name: `${generationType === 'crt' ? 'CRT adjusted' : 'Generated'} timetable — ${sectionLabel} — ${new Date().toLocaleString()}`,
+        generationType: generationType === 'crt' || scheduledCarry.length > 0 ? 'crt_adjusted' : 'regular',
+        notes: scheduledCarry.length > 0
+          ? `${scheduledCarry.length} missed CRT class(es) adjusted into this version.`
+          : 'Regular generated timetable snapshot.',
+        entries: finalEntries,
+      });
+
+      await Promise.all(scheduledCarry.map(row => (supabase as any)
+        .from('crt_carry_forward')
+        .update({
+          status: 'scheduled',
+          scheduled_version_id: versionId,
+          scheduled_day: row.day,
+          scheduled_start_time: row.start_time,
+          scheduled_end_time: row.end_time,
+        })
+        .eq('id', row.id)));
+
+      if (unresolvedCarry.length > 0) {
+        await (supabase as any)
+          .from('crt_carry_forward')
+          .update({ status: 'unresolved', notes: 'Could not auto-place without a faculty clash.' })
+          .in('id', unresolvedCarry);
+      }
+
+      setResult({ entries: finalEntries.length, conflicts: [], carriedForward: scheduledCarry.length, unresolved: unresolvedCarry.length });
 
       // 🔔 Voice notification on successful generation
       playAlarm();
       setTimeout(() => {
-        speakNotification(`Timetable generated successfully. ${cappedEntries.length} classes scheduled.`);
+        speakNotification(`Timetable generated successfully. ${finalEntries.length} classes scheduled.`);
       }, 1100);
 
     } catch (err: unknown) {
@@ -1200,6 +1333,23 @@ const GeneratePage = () => {
                 {filteredSections.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </div>
+          </div>
+
+          <div className="bg-muted/40 border border-border rounded-lg p-4 mb-4 text-left">
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={generationType === 'crt'}
+                onChange={e => setGenerationType(e.target.checked ? 'crt' : 'regular')}
+                className="mt-1 h-4 w-4 accent-primary"
+              />
+              <span>
+                <span className="block text-sm font-medium text-foreground">CRT was conducted this week</span>
+                <span className="block text-xs text-muted-foreground mt-1">
+                  Current classes for this section will be saved as missed classes and auto-adjusted into the next generated timetable.
+                </span>
+              </span>
+            </label>
           </div>
 
           {/* Show live preview of slots derived from School Settings */}
@@ -1254,6 +1404,12 @@ const GeneratePage = () => {
                 <h3 className="font-display font-semibold text-foreground">Result</h3>
               </div>
               <p className="text-card-foreground">{result.entries} classes scheduled successfully.</p>
+              {result.carriedForward > 0 && (
+                <p className="text-sm text-muted-foreground mt-2">{result.carriedForward} CRT missed class(es) adjusted into this timetable.</p>
+              )}
+              {result.unresolved > 0 && (
+                <p className="text-sm text-destructive mt-2">{result.unresolved} CRT class(es) still need manual adjustment.</p>
+              )}
               <Button variant="outline" className="mt-4" onClick={() => navigate('/timetable')}>
                 View Timetable →
               </Button>

@@ -1,12 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
-import { CalendarClock, Edit, Eye, LogOut, ClipboardCheck, FileSpreadsheet, BarChart3, Download, RefreshCw } from 'lucide-react';
+import { CalendarClock, Edit, Eye, LogOut, ClipboardCheck, FileSpreadsheet, BarChart3, FileImage, FileText, RefreshCw } from 'lucide-react';
 import PageHeader from '@/components/PageHeader';
 import { getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
-import { downloadTimetableCSV } from '@/lib/downloadTimetable';
+import { downloadElementAsPDF, downloadElementAsPNG } from '@/lib/downloadTimetable';
+import { buildDisplaySlots } from '@/lib/timetableDisplay';
 
 const SUBJECT_COLORS = [
   { bg: 'hsl(220, 72%, 50%, 0.12)', border: 'hsl(220, 72%, 50%, 0.35)', text: 'hsl(220, 72%, 40%)' },
@@ -38,10 +39,11 @@ const TeacherDashboard = () => {
   const [loading, setLoading] = useState(true);
   const [unlinkedFaculty, setUnlinkedFaculty] = useState<{ id: string; name: string; department: string }[]>([]);
   const [linking, setLinking] = useState(false);
+  const scheduleRef = useRef<HTMLDivElement>(null);
 
   const config = getSchoolConfig();
   const DAYS = config.workingDays;
-  const slotDefs = generateSlotsFromConfig(config);
+  const slotDefs = buildDisplaySlots(generateSlotsFromConfig(config), entries.map(entry => ({ start_time: entry.start_time, end_time: entry.end_time })));
 
   const fetchSchedule = async () => {
     if (!user) return;
@@ -75,7 +77,9 @@ const TeacherDashboard = () => {
         rooms:room_id(name),
         sections:section_id(name, branches:branch_id(code))
       `)
-      .eq('faculty_id', faculty.id);
+      .eq('faculty_id', faculty.id)
+      .order('day')
+      .order('start_time');
 
     if (data) {
       const mapped = data.map((e: any) => ({
@@ -111,27 +115,9 @@ const TeacherDashboard = () => {
 
   const getColor = (colorIndex: number) => SUBJECT_COLORS[colorIndex % SUBJECT_COLORS.length];
 
-  // Download the teacher's own schedule as CSV
-  const handleDownloadMySchedule = () => {
-    downloadTimetableCSV({
-      filename: `my-schedule-${(facultyName || 'teacher').replace(/\s+/g, '_')}.csv`,
-      title: `My Schedule — ${facultyName}`,
-      days: DAYS,
-      slots: slotDefs,
-      getCell: (day, slotStart) => {
-        const e = getEntry(day, slotStart);
-        if (!e) return null;
-        const sectionLabel = `${e.section.branch?.code || ''}-${e.section.name || ''}`;
-        return {
-          lines: [
-            `${e.subject.code} ${e.subject.name}`,
-            sectionLabel,
-            e.room?.name || '',
-          ],
-        };
-      },
-    });
-  };
+  const downloadName = `my-schedule-${(facultyName || 'teacher').replace(/\s+/g, '_')}`;
+  const handleDownloadPDF = () => scheduleRef.current && downloadElementAsPDF(scheduleRef.current, downloadName);
+  const handleDownloadPNG = () => scheduleRef.current && downloadElementAsPNG(scheduleRef.current, downloadName);
 
   // Hub view - choose Edit or View
   if (viewMode === 'hub') {
@@ -246,9 +232,14 @@ const TeacherDashboard = () => {
           />
           <div className="flex gap-2">
             {facultyName && entries.length > 0 && (
-              <Button variant="outline" onClick={handleDownloadMySchedule}>
-                <Download className="w-4 h-4 mr-1.5" /> Download
-              </Button>
+              <>
+                <Button variant="outline" onClick={handleDownloadPDF}>
+                  <FileText className="w-4 h-4 mr-1.5" /> PDF
+                </Button>
+                <Button variant="outline" onClick={handleDownloadPNG}>
+                  <FileImage className="w-4 h-4 mr-1.5" /> Image
+                </Button>
+              </>
             )}
             <Button variant="outline" onClick={fetchSchedule} title="Refresh schedule">
               <RefreshCw className="w-4 h-4 mr-1.5" /> Refresh
@@ -288,7 +279,7 @@ const TeacherDashboard = () => {
             <p className="text-muted-foreground">No classes scheduled yet. Generate the timetable first from Edit mode.</p>
           </div>
         ) : (
-          <div className="bg-card rounded-xl card-shadow overflow-x-auto">
+          <div ref={scheduleRef} className="bg-card rounded-xl card-shadow overflow-x-auto">
             <table className="w-full min-w-[700px]">
               <thead>
                 <tr className="border-b border-border">

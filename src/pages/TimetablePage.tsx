@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
-import { Download } from 'lucide-react';
-import { downloadTimetableCSV } from '@/lib/downloadTimetable';
+import { Download, FileImage, FileText } from 'lucide-react';
+import { downloadElementAsPDF, downloadElementAsPNG } from '@/lib/downloadTimetable';
+import { buildDisplaySlots } from '@/lib/timetableDisplay';
 
 const SUBJECT_COLORS = [
   { bg: 'hsl(220, 72%, 50%, 0.12)', border: 'hsl(220, 72%, 50%, 0.35)', text: 'hsl(220, 72%, 40%)' },
@@ -36,10 +37,11 @@ const TimetablePage = () => {
   const [roomMap, setRoomMap] = useState<Map<string, any>>(new Map());
   const [subjectColorMap, setSubjectColorMap] = useState<Map<string, number>>(new Map());
   const [sectionSubjectIds, setSectionSubjectIds] = useState<Set<string>>(new Set());
+  const timetableRef = useRef<HTMLDivElement>(null);
 
   const config = getSchoolConfig();
   const DAYS = config.workingDays;
-  const slotDefs = generateSlotsFromConfig(config);
+  const slotDefs = buildDisplaySlots(generateSlotsFromConfig(config), entries);
 
   useEffect(() => {
     const fetchMeta = async () => {
@@ -87,26 +89,14 @@ const TimetablePage = () => {
   const getEntry = (day: string, slotStart: string) => entries.find(e => e.day === day && e.start_time === slotStart);
   const getColor = (subjectId: string) => SUBJECT_COLORS[subjectColorMap.get(subjectId) ?? 0];
 
-  // Trigger CSV download for the currently displayed section timetable
-  const handleDownload = () => {
+  const getDownloadLabel = () => {
     const branch = branches.find(b => b.id === selectedBranch);
     const section = sections.find(s => s.id === selectedSection);
-    const label = `${branch?.code || 'Branch'}-${section?.name || 'Section'}`;
-    downloadTimetableCSV({
-      filename: `timetable-${label}.csv`,
-      title: `Weekly Timetable — ${label}`,
-      days: DAYS,
-      slots: slotDefs,
-      getCell: (day, slotStart) => {
-        const e = getEntry(day, slotStart);
-        if (!e) return null;
-        const sub = subjects.get(e.subject_id);
-        const fac = facultyMap.get(e.faculty_id);
-        const room = roomMap.get(e.room_id);
-        return { lines: [sub?.name || '?', fac?.name || '?', room?.name || '?'] };
-      },
-    });
+    return `${branch?.code || 'Branch'}-${section?.name || 'Section'}`;
   };
+
+  const handleDownloadPDF = () => timetableRef.current && downloadElementAsPDF(timetableRef.current, `timetable-${getDownloadLabel()}`);
+  const handleDownloadPNG = () => timetableRef.current && downloadElementAsPNG(timetableRef.current, `timetable-${getDownloadLabel()}`);
 
   return (
     <div className="min-h-screen bg-background p-6">
@@ -114,9 +104,17 @@ const TimetablePage = () => {
         <div className="flex items-start justify-between gap-3 mb-2">
           <PageHeader title="Weekly Timetable" subtitle={`${entries.length} classes scheduled`} backTo="/dashboard" />
           {selectedSection && entries.length > 0 && (
-            <Button variant="outline" size="sm" onClick={handleDownload}>
-              <Download className="w-4 h-4 mr-1.5" /> Download
-            </Button>
+            <div className="flex flex-wrap gap-2 justify-end">
+              <Button variant="outline" size="sm" onClick={handleDownloadPDF}>
+                <FileText className="w-4 h-4 mr-1.5" /> PDF
+              </Button>
+              <Button variant="outline" size="sm" onClick={handleDownloadPNG}>
+                <FileImage className="w-4 h-4 mr-1.5" /> Image
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => window.location.assign('/timetable/history')}>
+                <Download className="w-4 h-4 mr-1.5" /> History
+              </Button>
+            </div>
           )}
         </div>
 
@@ -172,7 +170,7 @@ const TimetablePage = () => {
             </div>
 
             {/* Timetable grid */}
-            <div className="bg-card rounded-xl card-shadow overflow-x-auto">
+            <div ref={timetableRef} className="bg-card rounded-xl card-shadow overflow-x-auto">
               <table className="w-full min-w-[700px]">
                 <thead>
                   <tr className="border-b border-border">
