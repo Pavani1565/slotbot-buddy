@@ -112,11 +112,15 @@ const GeneratePage = () => {
         subjectIds: labGroupSubjects.filter(r => r.lab_group_id === g.id).map(r => r.subject_id),
         facultyIds: labGroupFaculty.filter(r => r.lab_group_id === g.id).map(r => r.faculty_id),
       })).filter(g => g.subjectIds.length >= 1 && g.facultyIds.length >= 1);
+      // Register lab-group subjects as belonging to this section, but do NOT
+      // cross-assign every group faculty to every group subject — that caused
+      // e.g. a lab-group faculty to appear as the teacher of an unrelated
+      // subject (like OS&CD showing Rajender). Faculty-to-subject mapping
+      // stays sourced from faculty_assignments only.
       labGroups.forEach((group) => {
         group.subjectIds.forEach((subjectId) => {
           sectionSubjectIds.add(subjectId);
           if (!sectionSubjectFaculty[subjectId]) sectionSubjectFaculty[subjectId] = new Set();
-          group.facultyIds.forEach((facultyId) => sectionSubjectFaculty[subjectId].add(facultyId));
         });
       });
       if (sectionSubjectIds.size === 0) {
