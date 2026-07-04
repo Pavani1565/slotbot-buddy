@@ -401,7 +401,16 @@ const GeneratePage = () => {
         const primarySubject = [...memberSubjects].sort(
           (a, b) => (b.hours_per_week - (subjectScheduledHours[b.id] || 0)) - (a.hours_per_week - (subjectScheduledHours[a.id] || 0)),
         )[0];
-        const primaryFaculty = groupFaculty[0];
+        // Pick a primary faculty who is actually assigned to teach the primary
+        // subject in this section — otherwise the timetable entry ends up
+        // attributing the class to the wrong teacher.
+        const primarySubjectAssignedIds = new Set(
+          facultyAssignments
+            .filter(fa => fa.subject_id === primarySubject.id)
+            .map(fa => fa.faculty_id),
+        );
+        const primaryFaculty =
+          groupFaculty.find(f => primarySubjectAssignedIds.has(f.id)) || groupFaculty[0];
         let scheduled = 0;
 
         for (const day of workingDays) {
