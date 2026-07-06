@@ -1566,9 +1566,6 @@ const GeneratePage = () => {
               {result.carriedForward > 0 && (
                 <p className="text-sm text-muted-foreground mt-2">{result.carriedForward} CRT missed class(es) adjusted into this timetable.</p>
               )}
-              {result.unresolved > 0 && (
-                <p className="text-sm text-destructive mt-2">{result.unresolved} CRT class(es) still need manual adjustment.</p>
-              )}
               <Button variant="outline" className="mt-4" onClick={() => navigate('/timetable')}>
                 View Timetable →
               </Button>
