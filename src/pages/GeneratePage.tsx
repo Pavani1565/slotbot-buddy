@@ -47,7 +47,11 @@ const GeneratePage = () => {
   const [selectedBranch, setSelectedBranch] = useState('');
   const [selectedSection, setSelectedSection] = useState('');
   const [generating, setGenerating] = useState(false);
-  const [generationType, setGenerationType] = useState<'regular' | 'crt'>('regular');
+  const [crtEnabled, setCrtEnabled] = useState(false);
+  const [crtStartDate, setCrtStartDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [crtDays, setCrtDays] = useState<number>(1);
+  const [crtPrioritySubjects, setCrtPrioritySubjects] = useState<string[]>([]);
+  const [sectionSubjectOptions, setSectionSubjectOptions] = useState<{ id: string; name: string; code: string }[]>([]);
   const [result, setResult] = useState<{ entries: number; conflicts: string[]; carriedForward: number; unresolved: number } | null>(null);
   const navigate = useNavigate();
 
@@ -64,6 +68,42 @@ const GeneratePage = () => {
   }, []);
 
   const filteredSections = sections.filter(s => s.branch_id === selectedBranch);
+
+  // When a section is picked, load its subject list so the user can flag
+  // which subjects need CRT catch-up (syllabus confirmation).
+  useEffect(() => {
+    setCrtPrioritySubjects([]);
+    setSectionSubjectOptions([]);
+    if (!selectedSection) return;
+    (async () => {
+      const [faRes, lgRes, lgsRes, allSubRes] = await Promise.all([
+        supabase.from('faculty_assignments').select('subject_id').eq('section_id', selectedSection),
+        supabase.from('lab_groups').select('id').eq('section_id', selectedSection),
+        supabase.from('lab_group_subjects').select('lab_group_id, subject_id'),
+        supabase.from('subjects').select('id, name, code'),
+      ]);
+      const ids = new Set<string>((faRes.data || []).map((r: any) => r.subject_id));
+      const lgIds = new Set<string>((lgRes.data || []).map((r: any) => r.id));
+      (lgsRes.data || []).forEach((r: any) => { if (lgIds.has(r.lab_group_id)) ids.add(r.subject_id); });
+      const opts = ((allSubRes.data || []) as any[]).filter(s => ids.has(s.id)).map(s => ({ id: s.id, name: s.name, code: s.code }));
+      setSectionSubjectOptions(opts);
+    })();
+  }, [selectedSection]);
+
+  // Compute which working-day names fall inside the CRT window.
+  const computeCrtDaySet = (): Set<string> => {
+    const set = new Set<string>();
+    if (!crtEnabled || !crtStartDate || crtDays < 1) return set;
+    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const start = new Date(crtStartDate + 'T00:00:00');
+    if (isNaN(start.getTime())) return set;
+    for (let i = 0; i < crtDays; i++) {
+      const d = new Date(start);
+      d.setDate(start.getDate() + i);
+      set.add(dayNames[d.getDay()]);
+    }
+    return set;
+  };
 
   const handleGenerate = async () => {
     if (!selectedSection) {
