@@ -47,7 +47,11 @@ const GeneratePage = () => {
   const [selectedBranch, setSelectedBranch] = useState('');
   const [selectedSection, setSelectedSection] = useState('');
   const [generating, setGenerating] = useState(false);
-  const [generationType, setGenerationType] = useState<'regular' | 'crt'>('regular');
+  const [crtEnabled, setCrtEnabled] = useState(false);
+  const [crtStartDate, setCrtStartDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [crtDays, setCrtDays] = useState<number>(1);
+  const [crtPrioritySubjects, setCrtPrioritySubjects] = useState<string[]>([]);
+  const [sectionSubjectOptions, setSectionSubjectOptions] = useState<{ id: string; name: string; code: string }[]>([]);
   const [result, setResult] = useState<{ entries: number; conflicts: string[]; carriedForward: number; unresolved: number } | null>(null);
   const navigate = useNavigate();
 
@@ -64,6 +68,42 @@ const GeneratePage = () => {
   }, []);
 
   const filteredSections = sections.filter(s => s.branch_id === selectedBranch);
+
+  // When a section is picked, load its subject list so the user can flag
+  // which subjects need CRT catch-up (syllabus confirmation).
+  useEffect(() => {
+    setCrtPrioritySubjects([]);
+    setSectionSubjectOptions([]);
+    if (!selectedSection) return;
+    (async () => {
+      const [faRes, lgRes, lgsRes, allSubRes] = await Promise.all([
+        supabase.from('faculty_assignments').select('subject_id').eq('section_id', selectedSection),
+        supabase.from('lab_groups').select('id').eq('section_id', selectedSection),
+        supabase.from('lab_group_subjects').select('lab_group_id, subject_id'),
+        supabase.from('subjects').select('id, name, code'),
+      ]);
+      const ids = new Set<string>((faRes.data || []).map((r: any) => r.subject_id));
+      const lgIds = new Set<string>((lgRes.data || []).map((r: any) => r.id));
+      (lgsRes.data || []).forEach((r: any) => { if (lgIds.has(r.lab_group_id)) ids.add(r.subject_id); });
+      const opts = ((allSubRes.data || []) as any[]).filter(s => ids.has(s.id)).map(s => ({ id: s.id, name: s.name, code: s.code }));
+      setSectionSubjectOptions(opts);
+    })();
+  }, [selectedSection]);
+
+  // Compute which working-day names fall inside the CRT window.
+  const computeCrtDaySet = (): Set<string> => {
+    const set = new Set<string>();
+    if (!crtEnabled || !crtStartDate || crtDays < 1) return set;
+    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const start = new Date(crtStartDate + 'T00:00:00');
+    if (isNaN(start.getTime())) return set;
+    for (let i = 0; i < crtDays; i++) {
+      const d = new Date(start);
+      d.setDate(start.getDate() + i);
+      set.add(dayNames[d.getDay()]);
+    }
+    return set;
+  };
 
   const handleGenerate = async () => {
     if (!selectedSection) {
@@ -1177,7 +1217,9 @@ const GeneratePage = () => {
         return savedCounts[entry.subject_id] <= limit;
       });
 
-      if (generationType === 'crt' && currentSectionEntries.length > 0) {
+      const crtDaySet = computeCrtDaySet();
+      const crtActive = crtEnabled && crtDaySet.size > 0;
+      if (crtActive && currentSectionEntries.length > 0) {
         const { data: existingCarryRows } = await (supabase as any)
           .from('crt_carry_forward')
           .select('subject_id, faculty_id, room_id, missed_day, missed_start_time')
@@ -1187,6 +1229,7 @@ const GeneratePage = () => {
           `${row.subject_id}-${row.faculty_id}-${row.room_id}-${row.missed_day}-${row.missed_start_time}`,
         ));
         const missedRows = currentSectionEntries
+          .filter(entry => crtDaySet.has(entry.day))
           .filter(entry => !existingKeys.has(`${entry.subject_id}-${entry.faculty_id}-${entry.room_id}-${entry.day}-${entry.start_time}`))
           .map(entry => ({
             section_id: selectedSection,
@@ -1196,9 +1239,9 @@ const GeneratePage = () => {
             missed_day: entry.day,
             missed_start_time: entry.start_time,
             missed_end_time: entry.end_time,
-            target_week_label: 'Next week',
+            target_week_label: `CRT ${crtStartDate} (${crtDays}d)`,
             status: 'pending',
-            notes: 'Class missed because CRT was conducted for this week.',
+            notes: `Class missed because CRT was conducted from ${crtStartDate} for ${crtDays} day(s).`,
           }));
         if (missedRows.length > 0) {
           const { error: carryInsertError } = await (supabase as any).from('crt_carry_forward').insert(missedRows);
@@ -1212,7 +1255,15 @@ const GeneratePage = () => {
         .eq('section_id', selectedSection)
         .eq('status', 'pending')
         .order('created_at', { ascending: true });
-      const pendingCarryRows = (pendingCarryData || []) as CarryForwardRow[];
+      const pendingCarryRowsRaw = (pendingCarryData || []) as CarryForwardRow[];
+      // Place syllabus-priority subjects first so they never get bumped by
+      // less critical carry-forward rows when free slots run out.
+      const prioritySet = new Set(crtPrioritySubjects);
+      const pendingCarryRows = [...pendingCarryRowsRaw].sort((a, b) => {
+        const ap = prioritySet.has(a.subject_id) ? 0 : 1;
+        const bp = prioritySet.has(b.subject_id) ? 0 : 1;
+        return ap - bp;
+      });
       const finalEntries: EntryData[] = cappedEntries.map(entry => ({ ...entry }));
       const scheduledCarry: { id: string; day: string; start_time: string; end_time: string }[] = [];
       const unresolvedCarry: string[] = [];
@@ -1224,26 +1275,14 @@ const GeneratePage = () => {
       const isRoomBusy = (roomId: string, day: string, start: string) =>
         otherSectionEntries.some(entry => entry.room_id === roomId && entry.day === day && entry.start_time === start) ||
         finalEntries.some(entry => entry.room_id === roomId && entry.day === day && entry.start_time === start);
-      const extraCountByDay: Record<string, number> = Object.fromEntries(workingDays.map(day => [day, 0]));
-      const lastConfiguredEnd = slotDefs[lastSlotIndex]?.end || config.endTime;
-
       for (const carry of pendingCarryRows) {
-        let target = allSlots.find(slot =>
+        // Only fit into existing empty slots — never extend the day's timings.
+        const target = allSlots.find(slot =>
           !entryAt(slot.day, slot.start) &&
-          !isFacultyBusy(carry.faculty_id, slot.day, slot.start) &&
-          !isRoomBusy(carry.room_id, slot.day, slot.start),
+          !isFacultyBusy(carry.faculty_id, slot.day, slot.start),
         );
 
         if (!target) {
-          const day = [...workingDays].sort((a, b) => (extraCountByDay[a] || 0) - (extraCountByDay[b] || 0))[0];
-          const offset = (extraCountByDay[day] || 0) * config.slotDurationMinutes;
-          const start = addMinutesToTime(lastConfiguredEnd, offset);
-          const end = addMinutesToTime(start, config.slotDurationMinutes);
-          extraCountByDay[day] = (extraCountByDay[day] || 0) + 1;
-          target = { day, start, end, index: slotDefs.length + extraCountByDay[day] - 1 };
-        }
-
-        if (isFacultyBusy(carry.faculty_id, target.day, target.start)) {
           unresolvedCarry.push(carry.id);
           continue;
         }
@@ -1277,8 +1316,8 @@ const GeneratePage = () => {
 
       const versionId = await saveTimetableVersion({
         sectionId: selectedSection,
-        name: `${generationType === 'crt' ? 'CRT adjusted' : 'Generated'} timetable — ${sectionLabel} — ${new Date().toLocaleString()}`,
-        generationType: generationType === 'crt' || scheduledCarry.length > 0 ? 'crt_adjusted' : 'regular',
+        name: `${crtActive ? 'CRT adjusted' : 'Generated'} timetable — ${sectionLabel} — ${new Date().toLocaleString()}`,
+        generationType: crtActive || scheduledCarry.length > 0 ? 'crt_adjusted' : 'regular',
         notes: scheduledCarry.length > 0
           ? `${scheduledCarry.length} missed CRT class(es) adjusted into this version.`
           : 'Regular generated timetable snapshot.',
@@ -1348,21 +1387,82 @@ const GeneratePage = () => {
             </div>
           </div>
 
-          <div className="bg-muted/40 border border-border rounded-lg p-4 mb-4 text-left">
+          <div className="bg-muted/40 border border-border rounded-lg p-4 mb-4 text-left space-y-3">
             <label className="flex items-start gap-3 cursor-pointer">
               <input
                 type="checkbox"
-                checked={generationType === 'crt'}
-                onChange={e => setGenerationType(e.target.checked ? 'crt' : 'regular')}
+                checked={crtEnabled}
+                onChange={e => setCrtEnabled(e.target.checked)}
                 className="mt-1 h-4 w-4 accent-primary"
               />
               <span>
-                <span className="block text-sm font-medium text-foreground">CRT was conducted this week</span>
+                <span className="block text-sm font-medium text-foreground">CRT was conducted (flexible window)</span>
                 <span className="block text-xs text-muted-foreground mt-1">
-                  Current classes for this section will be saved as missed classes and auto-adjusted into the next generated timetable.
+                  Pick the start date and how many days CRT ran. Only classes falling on those weekdays are marked missed
+                  and auto-adjusted into empty slots — daily timings stay unchanged.
                 </span>
               </span>
             </label>
+
+            {crtEnabled && (
+              <div className="pl-7 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs text-muted-foreground mb-1 block">CRT start date</label>
+                    <input
+                      type="date"
+                      value={crtStartDate}
+                      onChange={e => setCrtStartDate(e.target.value)}
+                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-muted-foreground mb-1 block">Number of CRT days</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={7}
+                      value={crtDays}
+                      onChange={e => setCrtDays(Math.max(1, Math.min(7, Number(e.target.value) || 1)))}
+                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    />
+                  </div>
+                </div>
+
+                {(() => {
+                  const days = Array.from(computeCrtDaySet());
+                  return days.length > 0 ? (
+                    <p className="text-[11px] text-muted-foreground">
+                      Affected weekday(s): <strong>{days.join(', ')}</strong>
+                    </p>
+                  ) : null;
+                })()}
+
+                {sectionSubjectOptions.length > 0 && (
+                  <div>
+                    <label className="text-xs text-muted-foreground mb-1 block">
+                      Subjects needing syllabus catch-up (prioritised when fitting into empty slots)
+                    </label>
+                    <div className="flex flex-wrap gap-2 max-h-40 overflow-auto p-2 rounded-md border border-input bg-background">
+                      {sectionSubjectOptions.map(s => {
+                        const checked = crtPrioritySubjects.includes(s.id);
+                        return (
+                          <label key={s.id} className={`text-xs px-2 py-1 rounded border cursor-pointer ${checked ? 'bg-primary text-primary-foreground border-primary' : 'border-border'}`}>
+                            <input
+                              type="checkbox"
+                              className="hidden"
+                              checked={checked}
+                              onChange={() => setCrtPrioritySubjects(prev => checked ? prev.filter(id => id !== s.id) : [...prev, s.id])}
+                            />
+                            {s.code} · {s.name}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Show live preview of slots derived from School Settings */}
