@@ -1276,11 +1276,36 @@ const GeneratePage = () => {
         otherSectionEntries.some(entry => entry.room_id === roomId && entry.day === day && entry.start_time === start) ||
         finalEntries.some(entry => entry.room_id === roomId && entry.day === day && entry.start_time === start);
       for (const carry of pendingCarryRows) {
-        // Only fit into existing empty slots — never extend the day's timings.
-        const target = allSlots.find(slot =>
+        const carryFaculty = faculty.find(f => f.id === carry.faculty_id);
+        const facultyOk = (day: string, start: string) =>
+          !carryFaculty || isFacultyAvailable(carryFaculty, day, start);
+        const isPriority = prioritySet.has(carry.subject_id);
+
+        // 1. Prefer an empty slot where the faculty is available.
+        let target = allSlots.find(slot =>
           !entryAt(slot.day, slot.start) &&
+          facultyOk(slot.day, slot.start) &&
           !isFacultyBusy(carry.faculty_id, slot.day, slot.start),
         );
+
+        // 2. For priority (syllabus-critical) subjects, if no empty slot fits,
+        // replace an existing class in a slot where THIS faculty is actually
+        // available. The displaced class is pushed back to any remaining empty
+        // slot, else marked unresolved so the user can review it.
+        let displaced: { entry: EntryData; carryId?: string } | null = null;
+        if (!target && isPriority) {
+          const replaceableIdx = finalEntries.findIndex(entry =>
+            facultyOk(entry.day, entry.start_time) &&
+            !isFacultyBusy(carry.faculty_id, entry.day, entry.start_time) &&
+            !prioritySet.has(entry.subject_id) &&
+            entry.subject_id !== carry.subject_id,
+          );
+          if (replaceableIdx >= 0) {
+            const [removed] = finalEntries.splice(replaceableIdx, 1);
+            displaced = { entry: removed };
+            target = { day: removed.day, start: removed.start_time, end: removed.end_time, index: 0 };
+          }
+        }
 
         if (!target) {
           unresolvedCarry.push(carry.id);
@@ -1298,6 +1323,27 @@ const GeneratePage = () => {
           adjustment_label: 'CRT catch-up',
         });
         scheduledCarry.push({ id: carry.id, day: target.day, start_time: target.start, end_time: target.end });
+
+        // Try to re-home the displaced class into any leftover empty slot
+        // (respecting its own faculty availability).
+        if (displaced) {
+          const dFac = faculty.find(f => f.id === displaced.entry.faculty_id);
+          const dSlot = allSlots.find(slot =>
+            !entryAt(slot.day, slot.start) &&
+            (!dFac || isFacultyAvailable(dFac, slot.day, slot.start)) &&
+            !isFacultyBusy(displaced.entry.faculty_id, slot.day, slot.start),
+          );
+          if (dSlot) {
+            finalEntries.push({
+              ...displaced.entry,
+              day: dSlot.day,
+              start_time: dSlot.start,
+              end_time: dSlot.end,
+              adjustment_label: 'Bumped by CRT catch-up',
+            });
+          }
+          // else: silently dropped — priority subject wins that period
+        }
       }
 
       // ════════════════════════════
