@@ -1217,7 +1217,9 @@ const GeneratePage = () => {
         return savedCounts[entry.subject_id] <= limit;
       });
 
-      if (generationType === 'crt' && currentSectionEntries.length > 0) {
+      const crtDaySet = computeCrtDaySet();
+      const crtActive = crtEnabled && crtDaySet.size > 0;
+      if (crtActive && currentSectionEntries.length > 0) {
         const { data: existingCarryRows } = await (supabase as any)
           .from('crt_carry_forward')
           .select('subject_id, faculty_id, room_id, missed_day, missed_start_time')
@@ -1227,6 +1229,7 @@ const GeneratePage = () => {
           `${row.subject_id}-${row.faculty_id}-${row.room_id}-${row.missed_day}-${row.missed_start_time}`,
         ));
         const missedRows = currentSectionEntries
+          .filter(entry => crtDaySet.has(entry.day))
           .filter(entry => !existingKeys.has(`${entry.subject_id}-${entry.faculty_id}-${entry.room_id}-${entry.day}-${entry.start_time}`))
           .map(entry => ({
             section_id: selectedSection,
@@ -1236,9 +1239,9 @@ const GeneratePage = () => {
             missed_day: entry.day,
             missed_start_time: entry.start_time,
             missed_end_time: entry.end_time,
-            target_week_label: 'Next week',
+            target_week_label: `CRT ${crtStartDate} (${crtDays}d)`,
             status: 'pending',
-            notes: 'Class missed because CRT was conducted for this week.',
+            notes: `Class missed because CRT was conducted from ${crtStartDate} for ${crtDays} day(s).`,
           }));
         if (missedRows.length > 0) {
           const { error: carryInsertError } = await (supabase as any).from('crt_carry_forward').insert(missedRows);
