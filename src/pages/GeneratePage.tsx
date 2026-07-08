@@ -900,8 +900,9 @@ const GeneratePage = () => {
           }
         }
       };
+      // HARD RULE: a theory subject must never appear twice on the same day
+      // during regular generation. Only the CRT catch-up pass may relax this.
       fillRemainingTheoryHours(false);
-      fillRemainingTheoryHours(true);
 
       // Absolute final pass: match configured hours/week exactly for every assigned subject.
       // If only a room clash is blocking an otherwise free section slot, reuse the section room
@@ -928,6 +929,8 @@ const GeneratePage = () => {
             for (const slot of emptySlots) {
               const facultyForSlot = assignedFac.find(fac => !getOcc(`${slot.day}-${slot.start}`).facultyIds.has(fac.id));
               if (!facultyForSlot) continue;
+              // Never repeat a theory subject on the same day, even in the force-fill pass.
+              if (subject.type === 'theory' && subjectDayUsed[subject.id]?.has(slot.day)) continue;
               if (slot.index === firstSlotIndex && subjectHasFirstSlot[subject.id]) continue;
               if (slot.index === lastSlotIndex && subjectHasLastSlot[subject.id]) continue;
               const roomId = chooseRoomLenient(roomType, slot.day, slot.start);
@@ -1280,13 +1283,26 @@ const GeneratePage = () => {
         const facultyOk = (day: string, start: string) =>
           !carryFaculty || isFacultyAvailable(carryFaculty, day, start);
         const isPriority = prioritySet.has(carry.subject_id);
+        const subjectAlreadyOnDay = (day: string) =>
+          finalEntries.some(entry => entry.subject_id === carry.subject_id && entry.day === day);
 
         // 1. Prefer an empty slot where the faculty is available.
-        let target = allSlots.find(slot =>
-          !entryAt(slot.day, slot.start) &&
-          facultyOk(slot.day, slot.start) &&
-          !isFacultyBusy(carry.faculty_id, slot.day, slot.start),
-        );
+        // Rank candidates so the recovery timetable stays balanced:
+        //   a) days the subject isn't already scheduled on come first,
+        //   b) then earlier periods in the week.
+        const emptyCandidates = allSlots
+          .filter(slot =>
+            !entryAt(slot.day, slot.start) &&
+            facultyOk(slot.day, slot.start) &&
+            !isFacultyBusy(carry.faculty_id, slot.day, slot.start),
+          )
+          .sort((a, b) => {
+            const aRepeat = subjectAlreadyOnDay(a.day) ? 1 : 0;
+            const bRepeat = subjectAlreadyOnDay(b.day) ? 1 : 0;
+            if (aRepeat !== bRepeat) return aRepeat - bRepeat;
+            return a.index - b.index;
+          });
+        let target = emptyCandidates[0];
 
         // 2. For priority (syllabus-critical) subjects, if no empty slot fits,
         // replace an existing class in a slot where THIS faculty is actually
@@ -1294,12 +1310,21 @@ const GeneratePage = () => {
         // slot, else marked unresolved so the user can review it.
         let displaced: { entry: EntryData; carryId?: string } | null = null;
         if (!target && isPriority) {
-          const replaceableIdx = finalEntries.findIndex(entry =>
-            facultyOk(entry.day, entry.start_time) &&
-            !isFacultyBusy(carry.faculty_id, entry.day, entry.start_time) &&
-            !prioritySet.has(entry.subject_id) &&
-            entry.subject_id !== carry.subject_id,
-          );
+          // Prefer displacing a class on a day the subject isn't already on.
+          const replaceableCandidates = finalEntries
+            .map((entry, idx) => ({ entry, idx }))
+            .filter(({ entry }) =>
+              facultyOk(entry.day, entry.start_time) &&
+              !isFacultyBusy(carry.faculty_id, entry.day, entry.start_time) &&
+              !prioritySet.has(entry.subject_id) &&
+              entry.subject_id !== carry.subject_id,
+            )
+            .sort((a, b) => {
+              const aRepeat = subjectAlreadyOnDay(a.entry.day) ? 1 : 0;
+              const bRepeat = subjectAlreadyOnDay(b.entry.day) ? 1 : 0;
+              return aRepeat - bRepeat;
+            });
+          const replaceableIdx = replaceableCandidates[0]?.idx ?? -1;
           if (replaceableIdx >= 0) {
             const [removed] = finalEntries.splice(replaceableIdx, 1);
             displaced = { entry: removed };
