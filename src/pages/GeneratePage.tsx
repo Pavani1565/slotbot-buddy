@@ -900,8 +900,9 @@ const GeneratePage = () => {
           }
         }
       };
+      // HARD RULE: a theory subject must never appear twice on the same day
+      // during regular generation. Only the CRT catch-up pass may relax this.
       fillRemainingTheoryHours(false);
-      fillRemainingTheoryHours(true);
 
       // Absolute final pass: match configured hours/week exactly for every assigned subject.
       // If only a room clash is blocking an otherwise free section slot, reuse the section room
@@ -928,6 +929,8 @@ const GeneratePage = () => {
             for (const slot of emptySlots) {
               const facultyForSlot = assignedFac.find(fac => !getOcc(`${slot.day}-${slot.start}`).facultyIds.has(fac.id));
               if (!facultyForSlot) continue;
+              // Never repeat a theory subject on the same day, even in the force-fill pass.
+              if (subject.type === 'theory' && subjectDayUsed[subject.id]?.has(slot.day)) continue;
               if (slot.index === firstSlotIndex && subjectHasFirstSlot[subject.id]) continue;
               if (slot.index === lastSlotIndex && subjectHasLastSlot[subject.id]) continue;
               const roomId = chooseRoomLenient(roomType, slot.day, slot.start);
