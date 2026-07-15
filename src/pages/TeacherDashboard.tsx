@@ -8,6 +8,7 @@ import PageHeader from '@/components/PageHeader';
 import { getSchoolConfig, generateSlotsFromConfig } from '@/lib/store';
 import { downloadElementAsPDF, downloadElementAsPNG } from '@/lib/downloadTimetable';
 import { buildDisplayDays, buildDisplaySlots } from '@/lib/timetableDisplay';
+import { fetchFacultySchedule } from '@/lib/facultySchedule';
 
 const SUBJECT_COLORS = [
   { bg: 'hsl(220, 72%, 50%, 0.12)', border: 'hsl(220, 72%, 50%, 0.35)', text: 'hsl(220, 72%, 40%)' },
@@ -69,26 +70,8 @@ const TeacherDashboard = () => {
     setFacultyName(faculty.name);
     setUnlinkedFaculty([]);
 
-    const { data } = await supabase
-      .from('timetable_entries')
-      .select(`
-        id, day, start_time, end_time,
-        subjects:subject_id(code, name, color_index),
-        rooms:room_id(name),
-        sections:section_id(name, branches:branch_id(code))
-      `)
-      .eq('faculty_id', faculty.id)
-      .order('day')
-      .order('start_time');
-
-    if (data) {
-      const mapped = data.map((e: any) => ({
-        id: e.id, day: e.day, start_time: e.start_time, end_time: e.end_time,
-        subject: e.subjects, room: e.rooms,
-        section: { name: e.sections?.name, branch: e.sections?.branches },
-      }));
-      setEntries(mapped);
-    }
+    const mapped = await fetchFacultySchedule(faculty.id);
+    setEntries(mapped as any);
     setLoading(false);
   };
 
