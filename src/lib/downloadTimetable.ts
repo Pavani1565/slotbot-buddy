@@ -68,13 +68,31 @@ export function downloadTimetableCSV(opts: DownloadTimetableOptions): void {
 const safeFilename = (value: string) => value.replace(/[^a-z0-9-_]+/gi, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
 
 async function captureElement(element: HTMLElement) {
-  // Temporarily expand the element so html2canvas captures the full grid
-  // instead of clipping content hidden by `overflow-x-auto`. Without this,
-  // the rightmost columns get sliced in half in the downloaded image.
-  const prevOverflow = element.style.overflow;
+  // Temporarily expand the element AND all its descendants so html2canvas
+  // captures every cell in full. Without this we hit two problems:
+  //   1. `overflow-x-auto` on the grid wrapper clips the rightmost columns.
+  //   2. `truncate` (overflow:hidden) on each cell's text clips the bottom
+  //      half of characters when html2canvas rasterizes them.
+  const nodes = [element, ...Array.from(element.querySelectorAll<HTMLElement>('*'))];
+  const prev = nodes.map(n => ({
+    node: n,
+    overflow: n.style.overflow,
+    textOverflow: n.style.textOverflow,
+    whiteSpace: n.style.whiteSpace,
+    lineHeight: n.style.lineHeight,
+  }));
   const prevWidth = element.style.width;
   const prevMaxWidth = element.style.maxWidth;
-  element.style.overflow = 'visible';
+  nodes.forEach(n => {
+    n.style.overflow = 'visible';
+    n.style.textOverflow = 'clip';
+    // Keep single-line cell text on one line but no longer hidden
+    if (getComputedStyle(n).whiteSpace === 'nowrap') {
+      n.style.whiteSpace = 'nowrap';
+    }
+    // Give descenders room so html2canvas doesn't slice glyph bottoms
+    n.style.lineHeight = '1.35';
+  });
   element.style.width = `${element.scrollWidth}px`;
   element.style.maxWidth = 'none';
   try {
@@ -88,9 +106,14 @@ async function captureElement(element: HTMLElement) {
       windowHeight: element.scrollHeight,
     });
   } finally {
-    element.style.overflow = prevOverflow;
     element.style.width = prevWidth;
     element.style.maxWidth = prevMaxWidth;
+    prev.forEach(p => {
+      p.node.style.overflow = p.overflow;
+      p.node.style.textOverflow = p.textOverflow;
+      p.node.style.whiteSpace = p.whiteSpace;
+      p.node.style.lineHeight = p.lineHeight;
+    });
   }
 }
 
