@@ -68,15 +68,30 @@ export function downloadTimetableCSV(opts: DownloadTimetableOptions): void {
 const safeFilename = (value: string) => value.replace(/[^a-z0-9-_]+/gi, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');
 
 async function captureElement(element: HTMLElement) {
-  return html2canvas(element, {
-    backgroundColor: getComputedStyle(document.body).backgroundColor || '#ffffff',
-    scale: 2,
-    useCORS: true,
-    width: element.scrollWidth,
-    height: element.scrollHeight,
-    windowWidth: Math.max(document.documentElement.scrollWidth, element.scrollWidth),
-    windowHeight: Math.max(document.documentElement.scrollHeight, element.scrollHeight),
-  });
+  // Temporarily expand the element so html2canvas captures the full grid
+  // instead of clipping content hidden by `overflow-x-auto`. Without this,
+  // the rightmost columns get sliced in half in the downloaded image.
+  const prevOverflow = element.style.overflow;
+  const prevWidth = element.style.width;
+  const prevMaxWidth = element.style.maxWidth;
+  element.style.overflow = 'visible';
+  element.style.width = `${element.scrollWidth}px`;
+  element.style.maxWidth = 'none';
+  try {
+    return await html2canvas(element, {
+      backgroundColor: getComputedStyle(document.body).backgroundColor || '#ffffff',
+      scale: 2,
+      useCORS: true,
+      width: element.scrollWidth,
+      height: element.scrollHeight,
+      windowWidth: element.scrollWidth,
+      windowHeight: element.scrollHeight,
+    });
+  } finally {
+    element.style.overflow = prevOverflow;
+    element.style.width = prevWidth;
+    element.style.maxWidth = prevMaxWidth;
+  }
 }
 
 /** Download the rendered timetable exactly as shown on screen as a PNG image. */
