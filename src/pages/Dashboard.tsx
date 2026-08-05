@@ -1,4 +1,4 @@
-import { Users, BookOpen, Building, FlaskConical, CalendarClock, UserX, Table, Settings, ArrowLeft, LogOut, GitBranch, GraduationCap, History, CalendarDays } from 'lucide-react';
+import { Users, BookOpen, Building, FlaskConical, CalendarClock, UserX, Table, Settings, ArrowLeft, LogOut, GitBranch, GraduationCap, History, CalendarDays, LayoutGrid, Upload } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
@@ -32,6 +32,8 @@ const Dashboard = () => {
     { title: 'Generate Timetable', description: 'Auto-schedule classes', icon: CalendarClock, to: '/generate', color: 'bg-primary' },
     { title: 'Mark Absent', description: 'Handle faculty absence', icon: UserX, to: '/absence', color: 'bg-secondary' },
     { title: 'View Timetable', description: 'Weekly schedule view', icon: Table, to: '/timetable', color: 'bg-accent' },
+    { title: 'All Timetables', description: 'Master view & clash check', icon: LayoutGrid, to: '/timetables/all', color: 'bg-accent' },
+    { title: 'Import Timetable', description: 'Upload existing Excel/PDF', icon: Upload, to: '/timetable/import', color: 'bg-secondary' },
     { title: 'Timetable History', description: 'View saved versions', icon: History, to: '/timetable/history', color: 'bg-primary' },
     { title: 'Faculty Schedules', description: 'View & download any faculty timetable', icon: CalendarDays, to: '/faculty-schedules', color: 'bg-secondary' },
   ];
