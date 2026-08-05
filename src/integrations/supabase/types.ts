@@ -113,21 +113,56 @@ export type Database = {
       branches: {
         Row: {
           code: string
+          college_id: string | null
           created_at: string
           id: string
           name: string
         }
         Insert: {
           code: string
+          college_id?: string | null
           created_at?: string
           id?: string
           name: string
         }
         Update: {
           code?: string
+          college_id?: string | null
           created_at?: string
           id?: string
           name?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "branches_college_id_fkey"
+            columns: ["college_id"]
+            isOneToOne: false
+            referencedRelation: "colleges"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      colleges: {
+        Row: {
+          code: string
+          created_at: string
+          id: string
+          name: string
+          updated_at: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          id?: string
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          id?: string
+          name?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -484,6 +519,51 @@ export type Database = {
         }
         Relationships: []
       }
+      lab_time_windows: {
+        Row: {
+          created_at: string
+          day: string
+          end_time: string
+          id: string
+          lab_group_id: string | null
+          start_time: string
+          subject_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          day: string
+          end_time: string
+          id?: string
+          lab_group_id?: string | null
+          start_time: string
+          subject_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          day?: string
+          end_time?: string
+          id?: string
+          lab_group_id?: string | null
+          start_time?: string
+          subject_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lab_time_windows_lab_group_id_fkey"
+            columns: ["lab_group_id"]
+            isOneToOne: false
+            referencedRelation: "lab_groups"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lab_time_windows_subject_id_fkey"
+            columns: ["subject_id"]
+            isOneToOne: false
+            referencedRelation: "subjects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       marks: {
         Row: {
           created_at: string
@@ -711,6 +791,48 @@ export type Database = {
         }
         Relationships: []
       }
+      subject_branch_hours: {
+        Row: {
+          branch_id: string
+          created_at: string
+          hours_per_week: number
+          id: string
+          subject_id: string
+          updated_at: string
+        }
+        Insert: {
+          branch_id: string
+          created_at?: string
+          hours_per_week?: number
+          id?: string
+          subject_id: string
+          updated_at?: string
+        }
+        Update: {
+          branch_id?: string
+          created_at?: string
+          hours_per_week?: number
+          id?: string
+          subject_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subject_branch_hours_branch_id_fkey"
+            columns: ["branch_id"]
+            isOneToOne: false
+            referencedRelation: "branches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "subject_branch_hours_subject_id_fkey"
+            columns: ["subject_id"]
+            isOneToOne: false
+            referencedRelation: "subjects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       subjects: {
         Row: {
           code: string
@@ -809,6 +931,7 @@ export type Database = {
           end_time: string
           faculty_id: string
           id: string
+          import_id: string | null
           room_id: string
           section_id: string
           start_time: string
@@ -820,6 +943,7 @@ export type Database = {
           end_time: string
           faculty_id: string
           id?: string
+          import_id?: string | null
           room_id: string
           section_id: string
           start_time: string
@@ -831,6 +955,7 @@ export type Database = {
           end_time?: string
           faculty_id?: string
           id?: string
+          import_id?: string | null
           room_id?: string
           section_id?: string
           start_time?: string
@@ -842,6 +967,13 @@ export type Database = {
             columns: ["faculty_id"]
             isOneToOne: false
             referencedRelation: "faculty"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "timetable_entries_import_id_fkey"
+            columns: ["import_id"]
+            isOneToOne: false
+            referencedRelation: "timetable_imports"
             referencedColumns: ["id"]
           },
           {
@@ -863,6 +995,47 @@ export type Database = {
             columns: ["subject_id"]
             isOneToOne: false
             referencedRelation: "subjects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      timetable_imports: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          entry_count: number
+          file_name: string
+          id: string
+          name: string
+          section_id: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          entry_count?: number
+          file_name?: string
+          id?: string
+          name: string
+          section_id: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          entry_count?: number
+          file_name?: string
+          id?: string
+          name?: string
+          section_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "timetable_imports_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "sections"
             referencedColumns: ["id"]
           },
         ]
