@@ -477,14 +477,27 @@ const GeneratePage = () => {
           groupFaculty.find(f => primarySubjectAssignedIds.has(f.id)) || groupFaculty[0];
         let scheduled = 0;
 
+        // Preferred windows for this lab group (if any) get a dedicated first
+        // pass; a second unconstrained pass guarantees hours are still met.
+        const groupWindows = labWindows[`group:${group.id}`] || [];
+        const windowPasses = groupWindows.length > 0 ? [true, false] : [false];
+        for (const enforceWindow of windowPasses) {
+        if (getGroupNeed() <= 0) break;
         for (const day of workingDays) {
           const totalHours = getGroupNeed();
           if (scheduled >= totalHours) break;
           if (labDayUsed.has(day)) continue;
 
-          const validLabSlots = slotDefs
+          const dayWindows = groupWindows.filter(w => w.day === day);
+          if (enforceWindow && dayWindows.length === 0) continue;
+
+          const allValidLabSlots = slotDefs
             .map((s, i) => ({ ...s, index: i }))
             .filter(s => s.index > 0);
+          const validLabSlots = enforceWindow
+            ? allValidLabSlots.filter(s => dayWindows.some(w => s.start >= w.start && s.start < w.end))
+            : allValidLabSlots;
+          if (validLabSlots.length === 0) continue;
 
           const remaining = totalHours - scheduled;
           const blockLen = config.continuousLab ? Math.min(remaining, validLabSlots.length) : 1;
@@ -542,6 +555,8 @@ const GeneratePage = () => {
             placed = true;
           }
         }
+        if (getGroupNeed() <= 0) break;
+        }
 
         const remainingAfterGroup = getGroupNeed();
         if (remainingAfterGroup > 0) {
@@ -584,14 +599,27 @@ const GeneratePage = () => {
         const labHours = labSub.hours_per_week;
         const isContinuous = config.continuousLab;
 
+        // Preferred windows for this lab (if any) get a dedicated first pass;
+        // a second unconstrained pass guarantees hours are still met.
+        const subLabWindows = labWindows[labSub.id] || [];
+        const subWindowPasses = subLabWindows.length > 0 ? [true, false] : [false];
+        for (const enforceWindow of subWindowPasses) {
+        if ((subjectScheduledHours[labSub.id] || 0) >= labHours) break;
         for (const day of workingDays) {
           if ((subjectScheduledHours[labSub.id] || 0) >= labHours) break;
           // ENFORCE: only one lab subject per day for this section
           if (labDayUsed.has(day)) continue;
 
+          const dayWindows = subLabWindows.filter(w => w.day === day);
+          if (enforceWindow && dayWindows.length === 0) continue;
+
           const daySlots = slotDefs.map((s, i) => ({ ...s, index: i }));
           // Labs avoid first period, but may use the last period to complete required weekly hours.
-          const validLabSlots = daySlots.filter(s => s.index > 0);
+          const allValidSlots = daySlots.filter(s => s.index > 0);
+          const validLabSlots = enforceWindow
+            ? allValidSlots.filter(s => dayWindows.some(w => s.start >= w.start && s.start < w.end))
+            : allValidSlots;
+          if (validLabSlots.length === 0) continue;
 
           let placedThisDay = false;
 
@@ -656,6 +684,7 @@ const GeneratePage = () => {
           }
 
           if (placedThisDay) labDayUsed.add(day);
+        }
         }
 
         if ((subjectScheduledHours[labSub.id] || 0) < labHours) {
@@ -1461,13 +1490,24 @@ const GeneratePage = () => {
           <CalendarClock className="w-16 h-16 text-primary mx-auto mb-4" />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6 text-left">
+            {colleges.length > 0 && (
+              <div>
+                <label className="text-sm text-muted-foreground mb-1 block">College</label>
+                <select value={selectedCollege}
+                  onChange={e => { setSelectedCollege(e.target.value); setSelectedBranch(''); setSelectedSection(''); }}
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+                  <option value="">All colleges</option>
+                  {colleges.map(c => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}
+                </select>
+              </div>
+            )}
             <div>
               <label className="text-sm text-muted-foreground mb-1 block">Branch</label>
               <select value={selectedBranch}
                 onChange={e => { setSelectedBranch(e.target.value); setSelectedSection(''); }}
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
                 <option value="">Select branch...</option>
-                {branches.map(b => <option key={b.id} value={b.id}>{b.name} ({b.code})</option>)}
+                {filteredBranches.map(b => <option key={b.id} value={b.id}>{b.name} ({b.code})</option>)}
               </select>
             </div>
             <div>

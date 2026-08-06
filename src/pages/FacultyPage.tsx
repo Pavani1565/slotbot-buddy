@@ -562,6 +562,62 @@ const FacultyPage = () => {
           </div>
         </div>
 
+        {/* Lab Preferred Timings: optional day/time windows the generator fills first */}
+        <div className="bg-card rounded-xl p-6 card-shadow mb-6">
+          <h3 className="font-display font-semibold text-foreground mb-1">Lab Preferred Timings</h3>
+          <p className="text-xs text-muted-foreground mb-4">
+            Optionally pin a lab subject or lab session to preferred day/time windows. The generator places the
+            lab inside these windows first and only uses other slots when the windows cannot fit the required hours.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+            <select value={lwTarget} onChange={e => setLwTarget(e.target.value)}
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+              <option value="">— Select lab / lab session —</option>
+              {subjects.filter(s => s.type === 'lab').map(s => (
+                <option key={s.id} value={`subject:${s.id}`}>{s.name} (lab)</option>
+              ))}
+              {labSessions.map(g => (
+                <option key={g.id} value={`group:${g.id}`}>{g.name} (session)</option>
+              ))}
+            </select>
+            <select value={lwDay} onChange={e => setLwDay(e.target.value)}
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+              <option value="">— Day —</option>
+              {DAYS.map(d => <option key={d} value={d}>{d}</option>)}
+            </select>
+            <select value={lwStart} onChange={e => setLwStart(e.target.value)}
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+              <option value="">— From —</option>
+              {slotDefs.map(s => <option key={s.start} value={s.start}>{s.start}</option>)}
+            </select>
+            <select value={lwEnd} onChange={e => setLwEnd(e.target.value)}
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+              <option value="">— Until —</option>
+              {slotDefs.map(s => <option key={s.start} value={s.start}>{s.start}</option>)}
+            </select>
+          </div>
+          <Button onClick={addLabWindow} variant="outline" className="gap-2 mb-4">
+            <Plus className="w-4 h-4" /> Add Preferred Window
+          </Button>
+
+          <div className="space-y-2">
+            {labWindows.map(w => (
+              <div key={w.id} className="flex items-center justify-between border border-border rounded-lg px-3 py-2">
+                <p className="text-sm text-card-foreground">
+                  <span className="font-medium">{getWindowTargetLabel(w)}</span>
+                  <span className="text-muted-foreground"> — {w.day}, {w.start_time} to {w.end_time}</span>
+                </p>
+                <button onClick={() => deleteLabWindow(w.id)} className="text-destructive hover:text-destructive/80">
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+            {labWindows.length === 0 && (
+              <p className="text-xs text-muted-foreground italic">No preferred timings — labs can be placed in any free slot.</p>
+            )}
+          </div>
+        </div>
+
         <div className="space-y-3">
           {faculty.map(f => (
             <div key={f.id} className="bg-card rounded-xl p-4 card-shadow">
