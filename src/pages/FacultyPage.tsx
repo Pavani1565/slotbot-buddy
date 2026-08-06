@@ -8,10 +8,11 @@ import { Trash2, Plus, Edit2, Check, X, Layers } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
 
 interface FacultyRow { id: string; name: string; department: string; available_days: string[]; }
-interface SubjectRow { id: string; name: string; code: string; }
+interface SubjectRow { id: string; name: string; code: string; type?: string; }
 interface BranchRow { id: string; name: string; code: string; }
 interface SectionRow { id: string; name: string; branch_id: string; }
 interface AssignmentRow { subjectId: string; sectionIds: string[]; }
+interface LabWindowRow { id: string; lab_group_id: string | null; subject_id: string | null; day: string; start_time: string; end_time: string; }
 interface LabSession {
   id: string;
   name: string;
@@ -40,6 +41,13 @@ const FacultyPage = () => {
   const [lsSubjects, setLsSubjects] = useState<string[]>([]);
   const [lsFaculty, setLsFaculty] = useState<string[]>([]);
 
+  // Lab preferred time windows — the generator fills these slots first
+  const [labWindows, setLabWindows] = useState<LabWindowRow[]>([]);
+  const [lwTarget, setLwTarget] = useState('');
+  const [lwDay, setLwDay] = useState('');
+  const [lwStart, setLwStart] = useState('');
+  const [lwEnd, setLwEnd] = useState('');
+
   // Add form
   const [name, setName] = useState('');
   const [dept, setDept] = useState('');
@@ -54,9 +62,9 @@ const FacultyPage = () => {
   const [editSlots, setEditSlots] = useState<Record<string, string[]>>({});
 
   const fetchData = async () => {
-    const [facRes, subRes, brRes, secRes, faRes, assignRes, lgRes, lgsRes, lgfRes] = await Promise.all([
+    const [facRes, subRes, brRes, secRes, faRes, assignRes, lgRes, lgsRes, lgfRes, ltwRes] = await Promise.all([
       supabase.from('faculty').select('*').order('name'),
-      supabase.from('subjects').select('id, name, code').order('name'),
+      supabase.from('subjects').select('id, name, code, type').order('name'),
       supabase.from('branches').select('*').order('name'),
       supabase.from('sections').select('*').order('name'),
       supabase.from('faculty_availability').select('*'),
@@ -64,6 +72,7 @@ const FacultyPage = () => {
       supabase.from('lab_groups' as any).select('*').order('name'),
       supabase.from('lab_group_subjects' as any).select('*'),
       supabase.from('lab_group_faculty' as any).select('*'),
+      supabase.from('lab_time_windows' as any).select('*'),
     ]);
     if (facRes.data) setFaculty(facRes.data);
     if (subRes.data) setSubjects(subRes.data);
@@ -84,6 +93,8 @@ const FacultyPage = () => {
       });
       setLabSessions(sessions);
     }
+
+    if (ltwRes.data) setLabWindows(ltwRes.data as any);
 
     if (assignRes.data) {
       // Group rows into per-faculty list of {subjectId, sectionIds[]}
@@ -256,6 +267,37 @@ const FacultyPage = () => {
     const { error } = await supabase.from('lab_groups' as any).delete().eq('id', id);
     if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
     fetchData();
+  };
+
+  // Save a preferred window for either a single lab subject or a lab session group.
+  const addLabWindow = async () => {
+    if (!lwTarget || !lwDay || !lwStart || !lwEnd || lwStart >= lwEnd) {
+      toast({ title: 'Invalid window', description: 'Pick a lab, day and a valid start/end time.', variant: 'destructive' });
+      return;
+    }
+    const [kind, id] = lwTarget.split(':');
+    const row: any = { day: lwDay, start_time: lwStart, end_time: lwEnd };
+    if (kind === 'group') row.lab_group_id = id; else row.subject_id = id;
+    const { error } = await supabase.from('lab_time_windows' as any).insert(row);
+    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+    setLwTarget(''); setLwDay(''); setLwStart(''); setLwEnd('');
+    fetchData();
+    toast({ title: 'Preferred timing saved' });
+  };
+
+  const deleteLabWindow = async (id: string) => {
+    const { error } = await supabase.from('lab_time_windows' as any).delete().eq('id', id);
+    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+    fetchData();
+  };
+
+  const getWindowTargetLabel = (w: LabWindowRow) => {
+    if (w.lab_group_id) {
+      const g = labSessions.find(x => x.id === w.lab_group_id);
+      return g ? `${g.name} (session)` : 'Lab session';
+    }
+    const s = subjects.find(x => x.id === w.subject_id);
+    return s ? `${s.name} (lab)` : 'Lab';
   };
 
   const ToggleChips = ({ items, selected, onToggle, labelFn }: {
@@ -517,6 +559,62 @@ const FacultyPage = () => {
               </div>
             ))}
             {labSessions.length === 0 && <p className="text-xs text-muted-foreground italic">No lab sessions yet.</p>}
+          </div>
+        </div>
+
+        {/* Lab Preferred Timings: optional day/time windows the generator fills first */}
+        <div className="bg-card rounded-xl p-6 card-shadow mb-6">
+          <h3 className="font-display font-semibold text-foreground mb-1">Lab Preferred Timings</h3>
+          <p className="text-xs text-muted-foreground mb-4">
+            Optionally pin a lab subject or lab session to preferred day/time windows. The generator places the
+            lab inside these windows first and only uses other slots when the windows cannot fit the required hours.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+            <select value={lwTarget} onChange={e => setLwTarget(e.target.value)}
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+              <option value="">— Select lab / lab session —</option>
+              {subjects.filter(s => s.type === 'lab').map(s => (
+                <option key={s.id} value={`subject:${s.id}`}>{s.name} (lab)</option>
+              ))}
+              {labSessions.map(g => (
+                <option key={g.id} value={`group:${g.id}`}>{g.name} (session)</option>
+              ))}
+            </select>
+            <select value={lwDay} onChange={e => setLwDay(e.target.value)}
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+              <option value="">— Day —</option>
+              {DAYS.map(d => <option key={d} value={d}>{d}</option>)}
+            </select>
+            <select value={lwStart} onChange={e => setLwStart(e.target.value)}
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+              <option value="">— From —</option>
+              {slotDefs.map(s => <option key={s.start} value={s.start}>{s.start}</option>)}
+            </select>
+            <select value={lwEnd} onChange={e => setLwEnd(e.target.value)}
+              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+              <option value="">— Until —</option>
+              {slotDefs.map(s => <option key={s.start} value={s.start}>{s.start}</option>)}
+            </select>
+          </div>
+          <Button onClick={addLabWindow} variant="outline" className="gap-2 mb-4">
+            <Plus className="w-4 h-4" /> Add Preferred Window
+          </Button>
+
+          <div className="space-y-2">
+            {labWindows.map(w => (
+              <div key={w.id} className="flex items-center justify-between border border-border rounded-lg px-3 py-2">
+                <p className="text-sm text-card-foreground">
+                  <span className="font-medium">{getWindowTargetLabel(w)}</span>
+                  <span className="text-muted-foreground"> — {w.day}, {w.start_time} to {w.end_time}</span>
+                </p>
+                <button onClick={() => deleteLabWindow(w.id)} className="text-destructive hover:text-destructive/80">
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+            {labWindows.length === 0 && (
+              <p className="text-xs text-muted-foreground italic">No preferred timings — labs can be placed in any free slot.</p>
+            )}
           </div>
         </div>
 

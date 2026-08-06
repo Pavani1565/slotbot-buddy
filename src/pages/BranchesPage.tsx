@@ -3,13 +3,20 @@ import { supabase } from '@/integrations/supabase/client';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Plus, Pencil, Trash2, ChevronDown, ChevronRight, FolderPlus } from 'lucide-react';
+import { Plus, Pencil, Trash2, ChevronDown, ChevronRight, FolderPlus, Building2 } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
+
+interface College {
+  id: string;
+  name: string;
+  code: string;
+}
 
 interface Branch {
   id: string;
   name: string;
   code: string;
+  college_id?: string | null;
 }
 
 interface Section {
@@ -28,16 +35,22 @@ interface Room {
 }
 
 const BranchesPage = () => {
+  const [colleges, setColleges] = useState<College[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // College form
+  const [collegeName, setCollegeName] = useState('');
+  const [collegeCode, setCollegeCode] = useState('');
 
   // Branch form
   const [showForm, setShowForm] = useState(false);
   const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
   const [branchName, setBranchName] = useState('');
   const [branchCode, setBranchCode] = useState('');
+  const [branchCollegeId, setBranchCollegeId] = useState('');
 
   // Section form per branch
   const [expandedBranch, setExpandedBranch] = useState<string | null>(null);
@@ -47,11 +60,13 @@ const BranchesPage = () => {
 
   const fetchData = async () => {
     setLoading(true);
-    const [branchRes, sectionRes, roomRes] = await Promise.all([
+    const [collegeRes, branchRes, sectionRes, roomRes] = await Promise.all([
+      supabase.from('colleges' as any).select('*').order('name'),
       supabase.from('branches').select('*').order('name'),
       supabase.from('sections').select('*').order('name'),
       supabase.from('rooms').select('id, name, type, building, floor').eq('type', 'classroom').order('name'),
     ]);
+    if (collegeRes.data) setColleges(collegeRes.data as any);
     if (branchRes.data) setBranches(branchRes.data);
     if (sectionRes.data) setSections(sectionRes.data as Section[]);
     if (roomRes.data) setRooms(roomRes.data as Room[]);
@@ -60,6 +75,30 @@ const BranchesPage = () => {
 
   useEffect(() => { fetchData(); }, []);
 
+  const handleAddCollege = async () => {
+    if (!collegeName.trim() || !collegeCode.trim()) {
+      toast({ title: 'Error', description: 'College name and code are required', variant: 'destructive' });
+      return;
+    }
+    const { error } = await supabase.from('colleges' as any).insert({ name: collegeName.trim(), code: collegeCode.trim() });
+    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+    toast({ title: 'College added' });
+    setCollegeName('');
+    setCollegeCode('');
+    fetchData();
+  };
+
+  const handleDeleteCollege = async (id: string) => {
+    if (branches.some(b => b.college_id === id)) {
+      toast({ title: 'Cannot delete', description: 'Unassign this college from its branches first', variant: 'destructive' });
+      return;
+    }
+    const { error } = await supabase.from('colleges' as any).delete().eq('id', id);
+    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+    toast({ title: 'College deleted' });
+    fetchData();
+  };
+
   const handleSaveBranch = async () => {
     if (!branchName.trim() || !branchCode.trim()) {
       toast({ title: 'Error', description: 'Name and code are required', variant: 'destructive' });
@@ -67,17 +106,18 @@ const BranchesPage = () => {
     }
 
     if (editingBranch) {
-      const { error } = await supabase.from('branches').update({ name: branchName, code: branchCode }).eq('id', editingBranch.id);
+      const { error } = await supabase.from('branches').update({ name: branchName, code: branchCode, college_id: branchCollegeId || null } as any).eq('id', editingBranch.id);
       if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
       toast({ title: 'Branch updated' });
     } else {
-      const { error } = await supabase.from('branches').insert({ name: branchName, code: branchCode });
+      const { error } = await supabase.from('branches').insert({ name: branchName, code: branchCode, college_id: branchCollegeId || null } as any);
       if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
       toast({ title: 'Branch created' });
     }
 
     setBranchName('');
     setBranchCode('');
+    setBranchCollegeId('');
     setEditingBranch(null);
     setShowForm(false);
     fetchData();
@@ -132,7 +172,13 @@ const BranchesPage = () => {
     setEditingBranch(branch);
     setBranchName(branch.name);
     setBranchCode(branch.code);
+    setBranchCollegeId(branch.college_id || '');
     setShowForm(true);
+  };
+
+  const getCollegeName = (collegeId?: string | null) => {
+    if (!collegeId) return null;
+    return colleges.find(c => c.id === collegeId)?.name || null;
   };
 
   return (
@@ -155,10 +201,20 @@ const BranchesPage = () => {
                 <label className="text-sm text-muted-foreground mb-1 block">Code</label>
                 <Input value={branchCode} onChange={e => setBranchCode(e.target.value)} placeholder="e.g. CSE" />
               </div>
+              {colleges.length > 0 && (
+                <div>
+                  <label className="text-sm text-muted-foreground mb-1 block">College</label>
+                  <select value={branchCollegeId} onChange={e => setBranchCollegeId(e.target.value)}
+                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+                    <option value="">No college</option>
+                    {colleges.map(c => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}
+                  </select>
+                </div>
+              )}
             </div>
             <div className="flex gap-2">
               <Button onClick={handleSaveBranch}>{editingBranch ? 'Update' : 'Create'}</Button>
-              <Button variant="outline" onClick={() => { setShowForm(false); setEditingBranch(null); setBranchName(''); setBranchCode(''); }}>Cancel</Button>
+              <Button variant="outline" onClick={() => { setShowForm(false); setEditingBranch(null); setBranchName(''); setBranchCode(''); setBranchCollegeId(''); }}>Cancel</Button>
             </div>
           </div>
         ) : (
@@ -166,6 +222,40 @@ const BranchesPage = () => {
             <Plus className="w-4 h-4" /> Add Branch
           </Button>
         )}
+
+        {/* Colleges — lightweight separation so each college only sees its own branches */}
+        <div className="bg-card rounded-xl p-6 card-shadow mb-6">
+          <div className="flex items-center gap-2 mb-2">
+            <Building2 className="w-5 h-5 text-primary" />
+            <h3 className="font-display font-semibold text-foreground">Colleges</h3>
+          </div>
+          <p className="text-xs text-muted-foreground mb-4">
+            Group branches under a college. Timetable and generation pages can then be filtered so one
+            college only views its own branches and sections.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-2 mb-3">
+            <Input value={collegeName} onChange={e => setCollegeName(e.target.value)} placeholder="College name" className="flex-1" />
+            <Input value={collegeCode} onChange={e => setCollegeCode(e.target.value)} placeholder="Code" className="sm:w-32" />
+            <Button variant="outline" onClick={handleAddCollege} className="gap-1"><Plus className="w-4 h-4" /> Add</Button>
+          </div>
+          <div className="space-y-2">
+            {colleges.map(c => (
+              <div key={c.id} className="flex items-center justify-between border border-border rounded-lg px-3 py-2">
+                <p className="text-sm text-card-foreground">
+                  <span className="font-medium">{c.name}</span>
+                  <span className="ml-2 text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded">{c.code}</span>
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    {branches.filter(b => b.college_id === c.id).length} branch(es)
+                  </span>
+                </p>
+                <button onClick={() => handleDeleteCollege(c.id)} className="text-destructive hover:text-destructive/80">
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+            {colleges.length === 0 && <p className="text-xs text-muted-foreground italic">No colleges yet — optional for single-college setups.</p>}
+          </div>
+        </div>
 
         {loading ? (
           <div className="bg-card rounded-xl p-12 card-shadow text-center">
@@ -190,6 +280,9 @@ const BranchesPage = () => {
                     <div className="flex-1">
                       <span className="font-semibold text-foreground">{branch.name}</span>
                       <span className="ml-2 text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded">{branch.code}</span>
+                      {getCollegeName(branch.college_id) && (
+                        <span className="ml-2 text-xs text-primary bg-primary/10 px-2 py-0.5 rounded">{getCollegeName(branch.college_id)}</span>
+                      )}
                       <span className="ml-2 text-xs text-muted-foreground">{branchSections.length} section{branchSections.length !== 1 ? 's' : ''}</span>
                     </div>
                     <div className="flex gap-1" onClick={e => e.stopPropagation()}>

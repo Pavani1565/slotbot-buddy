@@ -14,7 +14,8 @@ import {
   isFacultyAvailableAtSlot,
 } from '@/lib/timetable-helpers';
 
-interface Branch { id: string; name: string; code: string; }
+interface College { id: string; name: string; code: string; }
+interface Branch { id: string; name: string; code: string; college_id?: string | null; }
 interface Section { id: string; name: string; branch_id: string; home_room_id?: string | null; }
 interface SubjectRow { id: string; name: string; code: string; type: string; hours_per_week: number; linked_subject_id: string | null; }
 interface FacultyRow { id: string; name: string; available_days: string[]; }
@@ -42,8 +43,10 @@ type EntryData = { day: string; start_time: string; end_time: string; subject_id
 const getErrorMessage = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong';
 
 const GeneratePage = () => {
+  const [colleges, setColleges] = useState<College[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
+  const [selectedCollege, setSelectedCollege] = useState('');
   const [selectedBranch, setSelectedBranch] = useState('');
   const [selectedSection, setSelectedSection] = useState('');
   const [generating, setGenerating] = useState(false);
@@ -57,16 +60,20 @@ const GeneratePage = () => {
 
   useEffect(() => {
     const fetchData = async () => {
-      const [bRes, sRes] = await Promise.all([
+      const [cRes, bRes, sRes] = await Promise.all([
+        supabase.from('colleges' as any).select('*').order('name'),
         supabase.from('branches').select('*').order('name'),
         supabase.from('sections').select('*').order('name'),
       ]);
+      if (cRes.data) setColleges(cRes.data as any);
       if (bRes.data) setBranches(bRes.data);
       if (sRes.data) setSections(sRes.data);
     };
     fetchData();
   }, []);
 
+  // Lightweight multi-college separation: filter the branch list by college.
+  const filteredBranches = selectedCollege ? branches.filter(b => b.college_id === selectedCollege) : branches;
   const filteredSections = sections.filter(s => s.branch_id === selectedBranch);
 
   // When a section is picked, load its subject list so the user can flag
@@ -115,11 +122,14 @@ const GeneratePage = () => {
     setResult(null);
 
     try {
-      const [subRes, facRes, roomRes, facultyAvailabilityRes] = await Promise.all([
+      const sectionBranchId = sections.find(s => s.id === selectedSection)?.branch_id || '';
+      const [subRes, facRes, roomRes, facultyAvailabilityRes, sbhRes, ltwRes] = await Promise.all([
         supabase.from('subjects').select('*'),
         supabase.from('faculty').select('*'),
         supabase.from('rooms').select('*'),
         supabase.from('faculty_availability').select('*'),
+        supabase.from('subject_branch_hours' as any).select('*').eq('branch_id', sectionBranchId),
+        supabase.from('lab_time_windows' as any).select('*'),
       ]);
 
       // Only subjects explicitly assigned to THIS section (via faculty_assignments)
@@ -176,11 +186,25 @@ const GeneratePage = () => {
       const lgSubjectIds = new Set<string>(labGroups.flatMap(g => g.subjectIds));
 
       const allSubjects = (subRes.data || []) as SubjectRow[];
-      // Restrict scheduling strictly to subjects allocated to this section.
-      const subjects: SubjectRow[] = allSubjects.filter(s => sectionSubjectIds.has(s.id));
+      // Restrict scheduling strictly to subjects allocated to this section,
+      // and apply any branch-specific hours overrides for this section's branch.
+      const branchHoursMap = new Map<string, number>(
+        ((sbhRes.data || []) as any[]).map(r => [r.subject_id, r.hours_per_week])
+      );
+      const subjects: SubjectRow[] = allSubjects
+        .filter(s => sectionSubjectIds.has(s.id))
+        .map(s => branchHoursMap.has(s.id) ? { ...s, hours_per_week: branchHoursMap.get(s.id)! } : s);
       const faculty: FacultyRow[] = facRes.data || [];
       const rooms: RoomRow[] = roomRes.data || [];
       const facultyAvailability = (facultyAvailabilityRes.data || []) as FacultyAvailabilityRow[];
+
+      // Lab preferred time windows, keyed by subject id or "group:<labGroupId>".
+      const labWindows: Record<string, { day: string; start: string; end: string }[]> = {};
+      ((ltwRes.data || []) as any[]).forEach(r => {
+        const key = r.subject_id || (r.lab_group_id ? `group:${r.lab_group_id}` : null);
+        if (!key) return;
+        (labWindows[key] = labWindows[key] || []).push({ day: r.day, start: r.start_time, end: r.end_time });
+      });
 
       if (subjects.length === 0 || faculty.length === 0 || rooms.length === 0) {
         toast({ title: 'Missing data', description: 'Add subjects, faculty and rooms first', variant: 'destructive' });
@@ -453,14 +477,27 @@ const GeneratePage = () => {
           groupFaculty.find(f => primarySubjectAssignedIds.has(f.id)) || groupFaculty[0];
         let scheduled = 0;
 
+        // Preferred windows for this lab group (if any) get a dedicated first
+        // pass; a second unconstrained pass guarantees hours are still met.
+        const groupWindows = labWindows[`group:${group.id}`] || [];
+        const windowPasses = groupWindows.length > 0 ? [true, false] : [false];
+        for (const enforceWindow of windowPasses) {
+        if (getGroupNeed() <= 0) break;
         for (const day of workingDays) {
           const totalHours = getGroupNeed();
           if (scheduled >= totalHours) break;
           if (labDayUsed.has(day)) continue;
 
-          const validLabSlots = slotDefs
+          const dayWindows = groupWindows.filter(w => w.day === day);
+          if (enforceWindow && dayWindows.length === 0) continue;
+
+          const allValidLabSlots = slotDefs
             .map((s, i) => ({ ...s, index: i }))
             .filter(s => s.index > 0);
+          const validLabSlots = enforceWindow
+            ? allValidLabSlots.filter(s => dayWindows.some(w => s.start >= w.start && s.start < w.end))
+            : allValidLabSlots;
+          if (validLabSlots.length === 0) continue;
 
           const remaining = totalHours - scheduled;
           const blockLen = config.continuousLab ? Math.min(remaining, validLabSlots.length) : 1;
@@ -518,6 +555,8 @@ const GeneratePage = () => {
             placed = true;
           }
         }
+        if (getGroupNeed() <= 0) break;
+        }
 
         const remainingAfterGroup = getGroupNeed();
         if (remainingAfterGroup > 0) {
@@ -560,14 +599,27 @@ const GeneratePage = () => {
         const labHours = labSub.hours_per_week;
         const isContinuous = config.continuousLab;
 
+        // Preferred windows for this lab (if any) get a dedicated first pass;
+        // a second unconstrained pass guarantees hours are still met.
+        const subLabWindows = labWindows[labSub.id] || [];
+        const subWindowPasses = subLabWindows.length > 0 ? [true, false] : [false];
+        for (const enforceWindow of subWindowPasses) {
+        if ((subjectScheduledHours[labSub.id] || 0) >= labHours) break;
         for (const day of workingDays) {
           if ((subjectScheduledHours[labSub.id] || 0) >= labHours) break;
           // ENFORCE: only one lab subject per day for this section
           if (labDayUsed.has(day)) continue;
 
+          const dayWindows = subLabWindows.filter(w => w.day === day);
+          if (enforceWindow && dayWindows.length === 0) continue;
+
           const daySlots = slotDefs.map((s, i) => ({ ...s, index: i }));
           // Labs avoid first period, but may use the last period to complete required weekly hours.
-          const validLabSlots = daySlots.filter(s => s.index > 0);
+          const allValidSlots = daySlots.filter(s => s.index > 0);
+          const validLabSlots = enforceWindow
+            ? allValidSlots.filter(s => dayWindows.some(w => s.start >= w.start && s.start < w.end))
+            : allValidSlots;
+          if (validLabSlots.length === 0) continue;
 
           let placedThisDay = false;
 
@@ -632,6 +684,7 @@ const GeneratePage = () => {
           }
 
           if (placedThisDay) labDayUsed.add(day);
+        }
         }
 
         if ((subjectScheduledHours[labSub.id] || 0) < labHours) {
@@ -1437,13 +1490,24 @@ const GeneratePage = () => {
           <CalendarClock className="w-16 h-16 text-primary mx-auto mb-4" />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6 text-left">
+            {colleges.length > 0 && (
+              <div>
+                <label className="text-sm text-muted-foreground mb-1 block">College</label>
+                <select value={selectedCollege}
+                  onChange={e => { setSelectedCollege(e.target.value); setSelectedBranch(''); setSelectedSection(''); }}
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+                  <option value="">All colleges</option>
+                  {colleges.map(c => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}
+                </select>
+              </div>
+            )}
             <div>
               <label className="text-sm text-muted-foreground mb-1 block">Branch</label>
               <select value={selectedBranch}
                 onChange={e => { setSelectedBranch(e.target.value); setSelectedSection(''); }}
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
                 <option value="">Select branch...</option>
-                {branches.map(b => <option key={b.id} value={b.id}>{b.name} ({b.code})</option>)}
+                {filteredBranches.map(b => <option key={b.id} value={b.id}>{b.name} ({b.code})</option>)}
               </select>
             </div>
             <div>
