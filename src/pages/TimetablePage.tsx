@@ -22,12 +22,15 @@ const SUBJECT_COLORS = [
   { bg: 'hsl(200, 75%, 50%, 0.12)', border: 'hsl(200, 75%, 50%, 0.35)', text: 'hsl(200, 65%, 35%)' },
 ];
 
-interface Branch { id: string; name: string; code: string; }
+interface College { id: string; name: string; code: string; }
+interface Branch { id: string; name: string; code: string; college_id?: string | null; }
 interface Section { id: string; name: string; branch_id: string; }
 
 const TimetablePage = () => {
+  const [colleges, setColleges] = useState<College[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
+  const [selectedCollege, setSelectedCollege] = useState('');
   const [selectedBranch, setSelectedBranch] = useState('');
   const [selectedSection, setSelectedSection] = useState('');
 
@@ -45,13 +48,15 @@ const TimetablePage = () => {
 
   useEffect(() => {
     const fetchMeta = async () => {
-      const [bRes, sRes, subRes, facRes, roomRes] = await Promise.all([
+      const [cRes, bRes, sRes, subRes, facRes, roomRes] = await Promise.all([
+        supabase.from('colleges' as any).select('*').order('name'),
         supabase.from('branches').select('*').order('name'),
         supabase.from('sections').select('*').order('name'),
         supabase.from('subjects').select('*'),
         supabase.from('faculty').select('*'),
         supabase.from('rooms').select('*'),
       ]);
+      if (cRes.data) setColleges(cRes.data as any);
       if (bRes.data) setBranches(bRes.data);
       if (sRes.data) setSections(sRes.data);
       if (subRes.data) {
@@ -84,6 +89,8 @@ const TimetablePage = () => {
     fetchEntries();
   }, [selectedSection]);
 
+  // Lightweight multi-college separation: filter the branch list by college.
+  const filteredBranches = selectedCollege ? branches.filter(b => b.college_id === selectedCollege) : branches;
   const filteredSections = sections.filter(s => s.branch_id === selectedBranch);
 
   const getEntry = (day: string, slotStart: string) => entries.find(e => e.day === day && e.start_time === slotStart);
@@ -121,13 +128,24 @@ const TimetablePage = () => {
         {/* Branch/Section picker */}
         <div className="bg-card rounded-xl p-4 card-shadow mb-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {colleges.length > 0 && (
+              <div>
+                <label className="text-sm text-muted-foreground mb-1 block">College</label>
+                <select value={selectedCollege}
+                  onChange={e => { setSelectedCollege(e.target.value); setSelectedBranch(''); setSelectedSection(''); }}
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+                  <option value="">All colleges</option>
+                  {colleges.map(c => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}
+                </select>
+              </div>
+            )}
             <div>
               <label className="text-sm text-muted-foreground mb-1 block">Branch</label>
               <select value={selectedBranch}
                 onChange={e => { setSelectedBranch(e.target.value); setSelectedSection(''); }}
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
                 <option value="">Select branch...</option>
-                {branches.map(b => <option key={b.id} value={b.id}>{b.name} ({b.code})</option>)}
+                {filteredBranches.map(b => <option key={b.id} value={b.id}>{b.name} ({b.code})</option>)}
               </select>
             </div>
             <div>

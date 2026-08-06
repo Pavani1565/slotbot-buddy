@@ -3,13 +3,20 @@ import { supabase } from '@/integrations/supabase/client';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Plus, Pencil, Trash2, ChevronDown, ChevronRight, FolderPlus } from 'lucide-react';
+import { Plus, Pencil, Trash2, ChevronDown, ChevronRight, FolderPlus, Building2 } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
+
+interface College {
+  id: string;
+  name: string;
+  code: string;
+}
 
 interface Branch {
   id: string;
   name: string;
   code: string;
+  college_id?: string | null;
 }
 
 interface Section {
@@ -28,16 +35,22 @@ interface Room {
 }
 
 const BranchesPage = () => {
+  const [colleges, setColleges] = useState<College[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
+
+  // College form
+  const [collegeName, setCollegeName] = useState('');
+  const [collegeCode, setCollegeCode] = useState('');
 
   // Branch form
   const [showForm, setShowForm] = useState(false);
   const [editingBranch, setEditingBranch] = useState<Branch | null>(null);
   const [branchName, setBranchName] = useState('');
   const [branchCode, setBranchCode] = useState('');
+  const [branchCollegeId, setBranchCollegeId] = useState('');
 
   // Section form per branch
   const [expandedBranch, setExpandedBranch] = useState<string | null>(null);
@@ -47,11 +60,13 @@ const BranchesPage = () => {
 
   const fetchData = async () => {
     setLoading(true);
-    const [branchRes, sectionRes, roomRes] = await Promise.all([
+    const [collegeRes, branchRes, sectionRes, roomRes] = await Promise.all([
+      supabase.from('colleges' as any).select('*').order('name'),
       supabase.from('branches').select('*').order('name'),
       supabase.from('sections').select('*').order('name'),
       supabase.from('rooms').select('id, name, type, building, floor').eq('type', 'classroom').order('name'),
     ]);
+    if (collegeRes.data) setColleges(collegeRes.data as any);
     if (branchRes.data) setBranches(branchRes.data);
     if (sectionRes.data) setSections(sectionRes.data as Section[]);
     if (roomRes.data) setRooms(roomRes.data as Room[]);
@@ -60,6 +75,30 @@ const BranchesPage = () => {
 
   useEffect(() => { fetchData(); }, []);
 
+  const handleAddCollege = async () => {
+    if (!collegeName.trim() || !collegeCode.trim()) {
+      toast({ title: 'Error', description: 'College name and code are required', variant: 'destructive' });
+      return;
+    }
+    const { error } = await supabase.from('colleges' as any).insert({ name: collegeName.trim(), code: collegeCode.trim() });
+    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+    toast({ title: 'College added' });
+    setCollegeName('');
+    setCollegeCode('');
+    fetchData();
+  };
+
+  const handleDeleteCollege = async (id: string) => {
+    if (branches.some(b => b.college_id === id)) {
+      toast({ title: 'Cannot delete', description: 'Unassign this college from its branches first', variant: 'destructive' });
+      return;
+    }
+    const { error } = await supabase.from('colleges' as any).delete().eq('id', id);
+    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+    toast({ title: 'College deleted' });
+    fetchData();
+  };
+
   const handleSaveBranch = async () => {
     if (!branchName.trim() || !branchCode.trim()) {
       toast({ title: 'Error', description: 'Name and code are required', variant: 'destructive' });
@@ -67,17 +106,18 @@ const BranchesPage = () => {
     }
 
     if (editingBranch) {
-      const { error } = await supabase.from('branches').update({ name: branchName, code: branchCode }).eq('id', editingBranch.id);
+      const { error } = await supabase.from('branches').update({ name: branchName, code: branchCode, college_id: branchCollegeId || null } as any).eq('id', editingBranch.id);
       if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
       toast({ title: 'Branch updated' });
     } else {
-      const { error } = await supabase.from('branches').insert({ name: branchName, code: branchCode });
+      const { error } = await supabase.from('branches').insert({ name: branchName, code: branchCode, college_id: branchCollegeId || null } as any);
       if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
       toast({ title: 'Branch created' });
     }
 
     setBranchName('');
     setBranchCode('');
+    setBranchCollegeId('');
     setEditingBranch(null);
     setShowForm(false);
     fetchData();
@@ -132,7 +172,13 @@ const BranchesPage = () => {
     setEditingBranch(branch);
     setBranchName(branch.name);
     setBranchCode(branch.code);
+    setBranchCollegeId(branch.college_id || '');
     setShowForm(true);
+  };
+
+  const getCollegeName = (collegeId?: string | null) => {
+    if (!collegeId) return null;
+    return colleges.find(c => c.id === collegeId)?.name || null;
   };
 
   return (
