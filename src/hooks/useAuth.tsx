@@ -8,6 +8,7 @@ interface AuthContextType {
   session: Session | null;
   user: User | null;
   role: AppRole | null;
+  collegeId: string | null;
   loading: boolean;
   signOut: () => Promise<void>;
   setUserRole: (role: AppRole | null) => void;
@@ -17,6 +18,7 @@ const AuthContext = createContext<AuthContextType>({
   session: null,
   user: null,
   role: null,
+  collegeId: null,
   loading: true,
   signOut: async () => {},
   setUserRole: () => {},
@@ -28,16 +30,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [role, setRole] = useState<AppRole | null>(null);
+  const [collegeId, setCollegeId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const fetchRole = async (userId: string) => {
-    const { data } = await supabase
-      .from('user_roles')
-      .select('role')
-      .eq('user_id', userId)
-      .limit(1)
-      .maybeSingle();
-    setRole(data?.role ?? null);
+    const [roleRes, profileRes] = await Promise.all([
+      supabase.from('user_roles').select('role').eq('user_id', userId).limit(1).maybeSingle(),
+      supabase.from('profiles').select('college_id' as any).eq('user_id', userId).maybeSingle(),
+    ]);
+    setRole(roleRes.data?.role ?? null);
+    setCollegeId((profileRes.data as any)?.college_id ?? null);
     setLoading(false);
   };
 
@@ -65,6 +67,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       } else {
         lastFetchedUserId = null;
         setRole(null);
+        setCollegeId(null);
         setLoading(false);
       }
     };
@@ -85,6 +88,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const signOut = async () => {
     await supabase.auth.signOut();
     setRole(null);
+    setCollegeId(null);
   };
 
   const setUserRole = (newRole: AppRole | null) => {
@@ -95,8 +99,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   // AuthProvider render (this was causing protected pages to mount twice
   // when getSession() resolved right after onAuthStateChange).
   const value = useMemo(
-    () => ({ session, user, role, loading, signOut, setUserRole }),
-    [session, user, role, loading]
+    () => ({ session, user, role, collegeId, loading, signOut, setUserRole }),
+    [session, user, role, collegeId, loading]
   );
 
   return (
