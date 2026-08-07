@@ -11,20 +11,40 @@ const AuthPage = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
+  const [collegeName, setCollegeName] = useState('');
+  const [collegePassword, setCollegePassword] = useState('');
+  const [pendingJoin, setPendingJoin] = useState(false);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const { toast } = useToast();
+
+  // Verifies the college name + password server-side and links the
+  // signed-in user's profile to that college. Returns the error (if any).
+  const attemptJoinCollege = async (name: string, pass: string) => {
+    const { error } = await (supabase as any).rpc('join_college', {
+      _college_name: name.trim(),
+      _password: pass,
+    });
+    return error;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
 
     if (isLogin) {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) {
         toast({ title: 'Login failed', description: error.message, variant: 'destructive' });
       } else {
-        navigate('/role-select');
+        // Existing users without a college are asked to join one first.
+        const { data: prof } = await supabase
+          .from('profiles')
+          .select('college_id' as any)
+          .eq('user_id', data.user.id)
+          .maybeSingle();
+        if ((prof as any)?.college_id) navigate('/role-select');
+        else setPendingJoin(true);
       }
     } else {
       const { error } = await supabase.auth.signUp({
@@ -38,9 +58,28 @@ const AuthPage = () => {
       if (error) {
         toast({ title: 'Signup failed', description: error.message, variant: 'destructive' });
       } else {
-        toast({ title: 'Account created!', description: 'Please select your role.' });
-        navigate('/role-select');
+        const joinError = await attemptJoinCollege(collegeName, collegePassword);
+        if (joinError) {
+          toast({ title: 'College not linked', description: 'College name or college password is incorrect — please retry.', variant: 'destructive' });
+          setPendingJoin(true);
+        } else {
+          toast({ title: 'Account created!', description: 'Joined your college. Please select your role.' });
+          navigate('/role-select');
+        }
       }
+    }
+    setLoading(false);
+  };
+
+  const handleJoinCollege = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    const joinError = await attemptJoinCollege(collegeName, collegePassword);
+    if (joinError) {
+      toast({ title: 'Could not join college', description: 'Check the college name and college password.', variant: 'destructive' });
+    } else {
+      toast({ title: 'Joined college!' });
+      navigate('/role-select');
     }
     setLoading(false);
   };
@@ -67,19 +106,82 @@ const AuthPage = () => {
           </p>
         </div>
 
+        {pendingJoin ? (
+          <div className="bg-card rounded-xl p-6 card-shadow">
+            <h2 className="font-display font-semibold text-foreground mb-1">Join Your College</h2>
+            <p className="text-sm text-muted-foreground mb-4">
+              Enter your college name and the college password shared by your administrator,
+              so you only see your own college's timetables.
+            </p>
+            <form onSubmit={handleJoinCollege} className="space-y-4">
+              <div>
+                <Label htmlFor="joinCollegeName">College Name</Label>
+                <Input
+                  id="joinCollegeName"
+                  value={collegeName}
+                  onChange={e => setCollegeName(e.target.value)}
+                  placeholder="e.g. ABC Engineering College"
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="joinCollegePassword">College Password</Label>
+                <Input
+                  id="joinCollegePassword"
+                  type="password"
+                  value={collegePassword}
+                  onChange={e => setCollegePassword(e.target.value)}
+                  placeholder="••••••••"
+                  required
+                />
+              </div>
+              <Button type="submit" className="w-full" disabled={loading}>
+                {loading ? 'Please wait...' : 'Join College'}
+              </Button>
+            </form>
+            <div className="mt-4 text-center">
+              <button onClick={() => navigate('/role-select')} className="text-sm text-muted-foreground hover:underline">
+                Skip for now
+              </button>
+            </div>
+          </div>
+        ) : (
         <div className="bg-card rounded-xl p-6 card-shadow">
           <form onSubmit={handleSubmit} className="space-y-4">
             {!isLogin && (
-              <div>
-                <Label htmlFor="fullName">Full Name</Label>
-                <Input
-                  id="fullName"
-                  value={fullName}
-                  onChange={e => setFullName(e.target.value)}
-                  placeholder="Dr. Sharma"
-                  required={!isLogin}
-                />
-              </div>
+              <>
+                <div>
+                  <Label htmlFor="fullName">Full Name</Label>
+                  <Input
+                    id="fullName"
+                    value={fullName}
+                    onChange={e => setFullName(e.target.value)}
+                    placeholder="Dr. Sharma"
+                    required={!isLogin}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="collegeName">College Name</Label>
+                  <Input
+                    id="collegeName"
+                    value={collegeName}
+                    onChange={e => setCollegeName(e.target.value)}
+                    placeholder="e.g. ABC Engineering College"
+                    required={!isLogin}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="collegePassword">College Password</Label>
+                  <Input
+                    id="collegePassword"
+                    type="password"
+                    value={collegePassword}
+                    onChange={e => setCollegePassword(e.target.value)}
+                    placeholder="Password set by your college admin"
+                    required={!isLogin}
+                  />
+                </div>
+              </>
             )}
             <div>
               <Label htmlFor="email">Email</Label>
@@ -118,6 +220,7 @@ const AuthPage = () => {
             </button>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

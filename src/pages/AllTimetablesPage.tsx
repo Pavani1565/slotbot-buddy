@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { CalendarClock, FileImage, FileText, Pencil, AlertTriangle } from 'lucide-react';
 import { downloadElementAsPDF, downloadElementAsPNG } from '@/lib/downloadTimetable';
 import SectionTimetableGrid, { GridEntry, GridColor } from '@/components/SectionTimetableGrid';
+import { useAuth } from '@/hooks/useAuth';
 
 const SUBJECT_COLORS: GridColor[] = [
   { bg: 'hsl(220, 72%, 50%, 0.12)', border: 'hsl(220, 72%, 50%, 0.35)', text: 'hsl(220, 72%, 40%)' },
@@ -35,6 +36,7 @@ type EntryRow = GridEntry & { section_id: string };
 
 const AllTimetablesPage = () => {
   const navigate = useNavigate();
+  const { collegeId } = useAuth();
   const [colleges, setColleges] = useState<College[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
@@ -78,10 +80,11 @@ const AllTimetablesPage = () => {
   }, []);
 
   // Sections visible under the chosen college filter
+  const effectiveCollege = collegeId || selectedCollege;
   const visibleSections = sections.filter(sec => {
-    if (!selectedCollege) return true;
+    if (!effectiveCollege) return true;
     const branch = branches.find(b => b.id === sec.branch_id);
-    return branch?.college_id === selectedCollege;
+    return branch?.college_id === effectiveCollege;
   });
 
   // Cross-section clash detection: same faculty OR same room booked in two
@@ -140,12 +143,16 @@ const AllTimetablesPage = () => {
 
         {/* College filter */}
         <div className="bg-card rounded-xl p-4 card-shadow mb-4 flex flex-wrap items-center gap-3">
-          <label className="text-sm text-muted-foreground">College:</label>
-          <select value={selectedCollege} onChange={e => setSelectedCollege(e.target.value)}
-            className="rounded-md border border-input bg-background px-3 py-2 text-sm">
-            <option value="">All colleges</option>
-            {colleges.map(c => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}
-          </select>
+          {!collegeId && (
+            <>
+              <label className="text-sm text-muted-foreground">College:</label>
+              <select value={selectedCollege} onChange={e => setSelectedCollege(e.target.value)}
+                className="rounded-md border border-input bg-background px-3 py-2 text-sm">
+                <option value="">All colleges</option>
+                {colleges.map(c => <option key={c.id} value={c.id}>{c.name} ({c.code})</option>)}
+              </select>
+            </>
+          )}
           <span className="text-xs text-muted-foreground ml-auto">
             {visibleSections.length} section{visibleSections.length !== 1 ? 's' : ''}
           </span>

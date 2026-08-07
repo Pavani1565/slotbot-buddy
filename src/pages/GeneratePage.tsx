@@ -9,6 +9,7 @@ import { toast } from '@/hooks/use-toast';
 import { speakNotification, playAlarm } from '@/lib/notifications';
 import { addMinutesToTime } from '@/lib/timetableDisplay';
 import { saveTimetableVersion } from '@/lib/timetableHistory';
+import { useAuth } from '@/hooks/useAuth';
 import {
   buildFacultyAvailabilityMap,
   isFacultyAvailableAtSlot,
@@ -43,6 +44,7 @@ type EntryData = { day: string; start_time: string; end_time: string; subject_id
 const getErrorMessage = (error: unknown) => error instanceof Error ? error.message : 'Something went wrong';
 
 const GeneratePage = () => {
+  const { collegeId } = useAuth();
   const [colleges, setColleges] = useState<College[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
@@ -72,8 +74,10 @@ const GeneratePage = () => {
     fetchData();
   }, []);
 
-  // Lightweight multi-college separation: filter the branch list by college.
-  const filteredBranches = selectedCollege ? branches.filter(b => b.college_id === selectedCollege) : branches;
+  // Multi-college separation: users who joined a college are locked to it;
+  // others can pick any college from the dropdown.
+  const effectiveCollege = collegeId || selectedCollege;
+  const filteredBranches = effectiveCollege ? branches.filter(b => b.college_id === effectiveCollege) : branches;
   const filteredSections = sections.filter(s => s.branch_id === selectedBranch);
 
   // When a section is picked, load its subject list so the user can flag
@@ -1490,7 +1494,7 @@ const GeneratePage = () => {
           <CalendarClock className="w-16 h-16 text-primary mx-auto mb-4" />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6 text-left">
-            {colleges.length > 0 && (
+            {colleges.length > 0 && !collegeId && (
               <div>
                 <label className="text-sm text-muted-foreground mb-1 block">College</label>
                 <select value={selectedCollege}

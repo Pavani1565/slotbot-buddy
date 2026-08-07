@@ -3,8 +3,9 @@ import { supabase } from '@/integrations/supabase/client';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Plus, Pencil, Trash2, ChevronDown, ChevronRight, FolderPlus, Building2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, ChevronDown, ChevronRight, FolderPlus, Building2, KeyRound } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
+import { useAuth } from '@/hooks/useAuth';
 
 interface College {
   id: string;
@@ -35,6 +36,7 @@ interface Room {
 }
 
 const BranchesPage = () => {
+  const { collegeId } = useAuth();
   const [colleges, setColleges] = useState<College[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
@@ -44,6 +46,7 @@ const BranchesPage = () => {
   // College form
   const [collegeName, setCollegeName] = useState('');
   const [collegeCode, setCollegeCode] = useState('');
+  const [collegePassword, setCollegePassword] = useState('');
 
   // Branch form
   const [showForm, setShowForm] = useState(false);
@@ -76,16 +79,31 @@ const BranchesPage = () => {
   useEffect(() => { fetchData(); }, []);
 
   const handleAddCollege = async () => {
-    if (!collegeName.trim() || !collegeCode.trim()) {
-      toast({ title: 'Error', description: 'College name and code are required', variant: 'destructive' });
+    if (!collegeName.trim() || !collegeCode.trim() || !collegePassword.trim()) {
+      toast({ title: 'Error', description: 'College name, code and password are required', variant: 'destructive' });
       return;
     }
-    const { error } = await supabase.from('colleges' as any).insert({ name: collegeName.trim(), code: collegeCode.trim() });
+    const { data, error } = await supabase.from('colleges' as any).insert({ name: collegeName.trim(), code: collegeCode.trim() }).select('id').single();
     if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
-    toast({ title: 'College added' });
+    // Password is hashed server-side; it is never stored in readable form.
+    const { error: pwError } = await (supabase as any).rpc('set_college_password', { _college_id: (data as any).id, _password: collegePassword.trim() });
+    if (pwError) {
+      toast({ title: 'College added, but password failed', description: pwError.message, variant: 'destructive' });
+    } else {
+      toast({ title: 'College added' });
+    }
     setCollegeName('');
     setCollegeCode('');
+    setCollegePassword('');
     fetchData();
+  };
+
+  const handleResetCollegePassword = async (id: string, name: string) => {
+    const pw = window.prompt(`Set a new college password for ${name}:`);
+    if (!pw || !pw.trim()) return;
+    const { error } = await (supabase as any).rpc('set_college_password', { _college_id: id, _password: pw.trim() });
+    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+    toast({ title: 'College password updated' });
   };
 
   const handleDeleteCollege = async (id: string) => {
