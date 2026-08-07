@@ -27,7 +27,6 @@ import SharedTimetablePage from "./pages/SharedTimetablePage";
 import TimetableHistoryPage from "./pages/TimetableHistoryPage";
 import FacultySchedulesPage from "./pages/FacultySchedulesPage";
 import AllTimetablesPage from "./pages/AllTimetablesPage";
-import ImportTimetablePage from "./pages/ImportTimetablePage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -61,7 +60,6 @@ const App = () => (
             <Route path="/timetable/history" element={<ProtectedRoute allowedRoles={['admin']}><TimetableHistoryPage /></ProtectedRoute>} />
             <Route path="/faculty-schedules" element={<ProtectedRoute allowedRoles={['admin']}><FacultySchedulesPage /></ProtectedRoute>} />
             <Route path="/timetables/all" element={<ProtectedRoute allowedRoles={['admin']}><AllTimetablesPage /></ProtectedRoute>} />
-            <Route path="/timetable/import" element={<ProtectedRoute allowedRoles={['admin']}><ImportTimetablePage /></ProtectedRoute>} />
 
             {/* Teacher hub */}
             <Route path="/teacher" element={<ProtectedRoute allowedRoles={['admin', 'teacher']}><TeacherDashboard /></ProtectedRoute>} />

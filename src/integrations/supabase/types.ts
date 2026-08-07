@@ -142,6 +142,35 @@ export type Database = {
           },
         ]
       }
+      college_secrets: {
+        Row: {
+          college_id: string
+          created_at: string
+          password_hash: string
+          updated_at: string
+        }
+        Insert: {
+          college_id: string
+          created_at?: string
+          password_hash: string
+          updated_at?: string
+        }
+        Update: {
+          college_id?: string
+          created_at?: string
+          password_hash?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "college_secrets_college_id_fkey"
+            columns: ["college_id"]
+            isOneToOne: true
+            referencedRelation: "colleges"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       colleges: {
         Row: {
           code: string
@@ -599,6 +628,7 @@ export type Database = {
       }
       profiles: {
         Row: {
+          college_id: string | null
           created_at: string
           full_name: string
           id: string
@@ -606,6 +636,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          college_id?: string | null
           created_at?: string
           full_name?: string
           id?: string
@@ -613,6 +644,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          college_id?: string | null
           created_at?: string
           full_name?: string
           id?: string
@@ -620,6 +652,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "profiles_college_id_fkey"
+            columns: ["college_id"]
+            isOneToOne: false
+            referencedRelation: "colleges"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "profiles_user_id_fkey"
             columns: ["user_id"]
@@ -1226,6 +1265,14 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      join_college: {
+        Args: { _college_name: string; _password: string }
+        Returns: string
+      }
+      set_college_password: {
+        Args: { _college_id: string; _password: string }
+        Returns: undefined
       }
     }
     Enums: {

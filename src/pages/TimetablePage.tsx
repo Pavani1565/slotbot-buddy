@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Download, FileImage, FileText } from 'lucide-react';
 import { downloadElementAsPDF, downloadElementAsPNG } from '@/lib/downloadTimetable';
 import { buildDisplayDays, buildDisplaySlots } from '@/lib/timetableDisplay';
+import { useAuth } from '@/hooks/useAuth';
 
 const SUBJECT_COLORS = [
   { bg: 'hsl(220, 72%, 50%, 0.12)', border: 'hsl(220, 72%, 50%, 0.35)', text: 'hsl(220, 72%, 40%)' },
@@ -27,6 +28,7 @@ interface Branch { id: string; name: string; code: string; college_id?: string |
 interface Section { id: string; name: string; branch_id: string; }
 
 const TimetablePage = () => {
+  const { collegeId } = useAuth();
   const [colleges, setColleges] = useState<College[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
@@ -89,8 +91,9 @@ const TimetablePage = () => {
     fetchEntries();
   }, [selectedSection]);
 
-  // Lightweight multi-college separation: filter the branch list by college.
-  const filteredBranches = selectedCollege ? branches.filter(b => b.college_id === selectedCollege) : branches;
+  // Multi-college separation: users who joined a college are locked to it.
+  const effectiveCollege = collegeId || selectedCollege;
+  const filteredBranches = effectiveCollege ? branches.filter(b => b.college_id === effectiveCollege) : branches;
   const filteredSections = sections.filter(s => s.branch_id === selectedBranch);
 
   const getEntry = (day: string, slotStart: string) => entries.find(e => e.day === day && e.start_time === slotStart);
@@ -128,7 +131,7 @@ const TimetablePage = () => {
         {/* Branch/Section picker */}
         <div className="bg-card rounded-xl p-4 card-shadow mb-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {colleges.length > 0 && (
+            {colleges.length > 0 && !collegeId && (
               <div>
                 <label className="text-sm text-muted-foreground mb-1 block">College</label>
                 <select value={selectedCollege}

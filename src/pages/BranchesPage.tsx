@@ -3,8 +3,9 @@ import { supabase } from '@/integrations/supabase/client';
 import PageHeader from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Plus, Pencil, Trash2, ChevronDown, ChevronRight, FolderPlus, Building2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, ChevronDown, ChevronRight, FolderPlus, Building2, KeyRound } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
+import { useAuth } from '@/hooks/useAuth';
 
 interface College {
   id: string;
@@ -35,6 +36,7 @@ interface Room {
 }
 
 const BranchesPage = () => {
+  const { collegeId } = useAuth();
   const [colleges, setColleges] = useState<College[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
@@ -44,6 +46,7 @@ const BranchesPage = () => {
   // College form
   const [collegeName, setCollegeName] = useState('');
   const [collegeCode, setCollegeCode] = useState('');
+  const [collegePassword, setCollegePassword] = useState('');
 
   // Branch form
   const [showForm, setShowForm] = useState(false);
@@ -76,16 +79,31 @@ const BranchesPage = () => {
   useEffect(() => { fetchData(); }, []);
 
   const handleAddCollege = async () => {
-    if (!collegeName.trim() || !collegeCode.trim()) {
-      toast({ title: 'Error', description: 'College name and code are required', variant: 'destructive' });
+    if (!collegeName.trim() || !collegeCode.trim() || !collegePassword.trim()) {
+      toast({ title: 'Error', description: 'College name, code and password are required', variant: 'destructive' });
       return;
     }
-    const { error } = await supabase.from('colleges' as any).insert({ name: collegeName.trim(), code: collegeCode.trim() });
+    const { data, error } = await supabase.from('colleges' as any).insert({ name: collegeName.trim(), code: collegeCode.trim() }).select('id').single();
     if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
-    toast({ title: 'College added' });
+    // Password is hashed server-side; it is never stored in readable form.
+    const { error: pwError } = await (supabase as any).rpc('set_college_password', { _college_id: (data as any).id, _password: collegePassword.trim() });
+    if (pwError) {
+      toast({ title: 'College added, but password failed', description: pwError.message, variant: 'destructive' });
+    } else {
+      toast({ title: 'College added' });
+    }
     setCollegeName('');
     setCollegeCode('');
+    setCollegePassword('');
     fetchData();
+  };
+
+  const handleResetCollegePassword = async (id: string, name: string) => {
+    const pw = window.prompt(`Set a new college password for ${name}:`);
+    if (!pw || !pw.trim()) return;
+    const { error } = await (supabase as any).rpc('set_college_password', { _college_id: id, _password: pw.trim() });
+    if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
+    toast({ title: 'College password updated' });
   };
 
   const handleDeleteCollege = async (id: string) => {
@@ -106,11 +124,11 @@ const BranchesPage = () => {
     }
 
     if (editingBranch) {
-      const { error } = await supabase.from('branches').update({ name: branchName, code: branchCode, college_id: branchCollegeId || null } as any).eq('id', editingBranch.id);
+      const { error } = await supabase.from('branches').update({ name: branchName, code: branchCode, college_id: collegeId || branchCollegeId || null } as any).eq('id', editingBranch.id);
       if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
       toast({ title: 'Branch updated' });
     } else {
-      const { error } = await supabase.from('branches').insert({ name: branchName, code: branchCode, college_id: branchCollegeId || null } as any);
+      const { error } = await supabase.from('branches').insert({ name: branchName, code: branchCode, college_id: collegeId || branchCollegeId || null } as any);
       if (error) { toast({ title: 'Error', description: error.message, variant: 'destructive' }); return; }
       toast({ title: 'Branch created' });
     }
@@ -181,10 +199,15 @@ const BranchesPage = () => {
     return colleges.find(c => c.id === collegeId)?.name || null;
   };
 
+  // Users who joined a college only see and manage their own college's data.
+  const visibleColleges = collegeId ? colleges.filter(c => c.id === collegeId) : colleges;
+  const visibleBranches = collegeId ? branches.filter(b => b.college_id === collegeId) : branches;
+  const visibleSections = sections.filter(s => visibleBranches.some(b => b.id === s.branch_id));
+
   return (
     <div className="min-h-screen bg-background p-6">
       <div className="max-w-4xl mx-auto">
-        <PageHeader title="Branches & Classes" subtitle={`${branches.length} branches, ${sections.length} sections`} backTo="/dashboard" />
+        <PageHeader title="Branches & Classes" subtitle={`${visibleBranches.length} branches, ${visibleSections.length} sections`} backTo="/dashboard" />
 
         {/* Add/Edit branch form */}
         {showForm ? (
@@ -201,7 +224,7 @@ const BranchesPage = () => {
                 <label className="text-sm text-muted-foreground mb-1 block">Code</label>
                 <Input value={branchCode} onChange={e => setBranchCode(e.target.value)} placeholder="e.g. CSE" />
               </div>
-              {colleges.length > 0 && (
+              {!collegeId && colleges.length > 0 && (
                 <div>
                   <label className="text-sm text-muted-foreground mb-1 block">College</label>
                   <select value={branchCollegeId} onChange={e => setBranchCollegeId(e.target.value)}
@@ -233,13 +256,16 @@ const BranchesPage = () => {
             Group branches under a college. Timetable and generation pages can then be filtered so one
             college only views its own branches and sections.
           </p>
-          <div className="flex flex-col sm:flex-row gap-2 mb-3">
-            <Input value={collegeName} onChange={e => setCollegeName(e.target.value)} placeholder="College name" className="flex-1" />
-            <Input value={collegeCode} onChange={e => setCollegeCode(e.target.value)} placeholder="Code" className="sm:w-32" />
-            <Button variant="outline" onClick={handleAddCollege} className="gap-1"><Plus className="w-4 h-4" /> Add</Button>
-          </div>
+          {!collegeId && (
+            <div className="flex flex-col sm:flex-row gap-2 mb-3">
+              <Input value={collegeName} onChange={e => setCollegeName(e.target.value)} placeholder="College name" className="flex-1" />
+              <Input value={collegeCode} onChange={e => setCollegeCode(e.target.value)} placeholder="Code" className="sm:w-28" />
+              <Input value={collegePassword} onChange={e => setCollegePassword(e.target.value)} placeholder="College password" type="password" className="sm:w-40" />
+              <Button variant="outline" onClick={handleAddCollege} className="gap-1"><Plus className="w-4 h-4" /> Add</Button>
+            </div>
+          )}
           <div className="space-y-2">
-            {colleges.map(c => (
+            {visibleColleges.map(c => (
               <div key={c.id} className="flex items-center justify-between border border-border rounded-lg px-3 py-2">
                 <p className="text-sm text-card-foreground">
                   <span className="font-medium">{c.name}</span>
@@ -248,12 +274,19 @@ const BranchesPage = () => {
                     {branches.filter(b => b.college_id === c.id).length} branch(es)
                   </span>
                 </p>
-                <button onClick={() => handleDeleteCollege(c.id)} className="text-destructive hover:text-destructive/80">
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-2">
+                  <button onClick={() => handleResetCollegePassword(c.id, c.name)} className="text-muted-foreground hover:text-foreground" title="Reset college password">
+                    <KeyRound className="w-4 h-4" />
+                  </button>
+                  {!collegeId && (
+                    <button onClick={() => handleDeleteCollege(c.id)} className="text-destructive hover:text-destructive/80">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
               </div>
             ))}
-            {colleges.length === 0 && <p className="text-xs text-muted-foreground italic">No colleges yet — optional for single-college setups.</p>}
+            {visibleColleges.length === 0 && <p className="text-xs text-muted-foreground italic">No colleges yet — optional for single-college setups.</p>}
           </div>
         </div>
 
@@ -261,13 +294,13 @@ const BranchesPage = () => {
           <div className="bg-card rounded-xl p-12 card-shadow text-center">
             <p className="text-muted-foreground">Loading...</p>
           </div>
-        ) : branches.length === 0 ? (
+        ) : visibleBranches.length === 0 ? (
           <div className="bg-card rounded-xl p-12 card-shadow text-center">
             <p className="text-muted-foreground">No branches yet. Create one to get started.</p>
           </div>
         ) : (
           <div className="space-y-3">
-            {branches.map(branch => {
+            {visibleBranches.map(branch => {
               const branchSections = sections.filter(s => s.branch_id === branch.id);
               const isExpanded = expandedBranch === branch.id;
 
