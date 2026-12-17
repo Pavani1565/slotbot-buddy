@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "17.1"
   }
   public: {
     Tables: {
@@ -26,6 +26,7 @@ export type Database = {
           resolved: boolean
           substitute_faculty_id: string | null
         }
+        ComputedFields: never
         Insert: {
           absence_date: string
           absence_type?: string
@@ -80,6 +81,7 @@ export type Database = {
           subject_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           attendance_date: string
           created_at?: string
@@ -118,6 +120,7 @@ export type Database = {
           id: string
           name: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           college_id?: string | null
@@ -149,6 +152,7 @@ export type Database = {
           password_hash: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           college_id: string
           created_at?: string
@@ -179,6 +183,7 @@ export type Database = {
           name: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -216,6 +221,7 @@ export type Database = {
           target_week_label: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -302,6 +308,7 @@ export type Database = {
           max_marks: number
           name: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_order?: number
@@ -327,6 +334,7 @@ export type Database = {
           name: string
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           available_days?: string[]
           created_at?: string
@@ -361,6 +369,7 @@ export type Database = {
           section_id: string
           subject_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           faculty_id: string
@@ -384,6 +393,7 @@ export type Database = {
           id: string
           start_time: string
         }
+        ComputedFields: never
         Insert: {
           day: string
           faculty_id: string
@@ -412,6 +422,7 @@ export type Database = {
           id: string
           section_id: string
         }
+        ComputedFields: never
         Insert: {
           faculty_id: string
           id?: string
@@ -445,6 +456,7 @@ export type Database = {
           id: string
           subject_id: string
         }
+        ComputedFields: never
         Insert: {
           faculty_id: string
           id?: string
@@ -478,6 +490,7 @@ export type Database = {
           id: string
           lab_group_id: string
         }
+        ComputedFields: never
         Insert: {
           faculty_id: string
           id?: string
@@ -504,6 +517,7 @@ export type Database = {
           lab_group_id: string
           subject_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           lab_group_id: string
@@ -532,6 +546,7 @@ export type Database = {
           room_id: string | null
           section_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -558,6 +573,7 @@ export type Database = {
           start_time: string
           subject_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           day: string
@@ -604,6 +620,7 @@ export type Database = {
           subject_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           exam_type_id: string
@@ -635,6 +652,7 @@ export type Database = {
           updated_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           college_id?: string | null
           created_at?: string
@@ -680,6 +698,7 @@ export type Database = {
           section_id: string | null
           type: string
         }
+        ComputedFields: never
         Insert: {
           branch_id?: string | null
           building?: string
@@ -729,6 +748,7 @@ export type Database = {
           show_attendance: boolean
           show_marks: boolean
         }
+        ComputedFields: never
         Insert: {
           branch_id: string
           created_at?: string
@@ -770,6 +790,7 @@ export type Database = {
           section_id: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           section_id: string
@@ -808,6 +829,7 @@ export type Database = {
           show_marks: boolean
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -839,6 +861,7 @@ export type Database = {
           subject_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           branch_id: string
           created_at?: string
@@ -883,6 +906,7 @@ export type Database = {
           name: string
           type: string
         }
+        ComputedFields: never
         Insert: {
           code: string
           color_index?: number
@@ -927,6 +951,7 @@ export type Database = {
           start_time: string
           subject_id: string
         }
+        ComputedFields: never
         Insert: {
           absence_id?: string | null
           created_at?: string
@@ -976,6 +1001,7 @@ export type Database = {
           start_time: string
           subject_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           day: string
@@ -1049,6 +1075,7 @@ export type Database = {
           section_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -1094,6 +1121,7 @@ export type Database = {
           subject_id: string
           version_id: string
         }
+        ComputedFields: never
         Insert: {
           adjustment_label?: string
           created_at?: string
@@ -1173,6 +1201,7 @@ export type Database = {
           total_classes: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -1220,6 +1249,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -1247,6 +1277,7 @@ export type Database = {
           email: string | null
           user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           email?: string | null
           user_id?: string | null
@@ -1292,12 +1323,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1321,11 +1352,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1346,11 +1377,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1371,11 +1402,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -1388,11 +1419,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
